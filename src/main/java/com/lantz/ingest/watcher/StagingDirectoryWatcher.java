@@ -1,0 +1,172 @@
+package com.lantz.ingest.watcher;
+
+import static java.nio.file.StandardWatchEventKinds.ENTRY_CREATE;
+import static java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY;
+
+import com.lantz.ingest.service.IngestionService;
+import com.lantz.ingest.status.IngestStatusService;
+import jakarta.annotation.PostConstruct;
+import java.io.IOException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public class StagingDirectoryWatcher {
+
+    private static final Logger log = LoggerFactory.getLogger(StagingDirectoryWatcher.class);
+
+    private final IngestionService ingestionService;
+    private final IngestStatusService statusService;
+    private final Path stagingDir;
+    private final java.util.Set<String> excludedDirs;
+
+    public StagingDirectoryWatcher(IngestionService ingestionService,
+                                   IngestStatusService statusService,
+                                   @Value("${ingest.staging-dir}") String stagingDir,
+                                   @Value("${ingest.excluded-dirs:}") String excludedDirs) {
+        this.ingestionService = ingestionService;
+        this.statusService = statusService;
+        this.stagingDir = Path.of(stagingDir);
+        this.excludedDirs = excludedDirs.isBlank() ? java.util.Set.of()
+                : java.util.Set.of(excludedDirs.split(","));
+    }
+
+    @PostConstruct
+    public void start() throws IOException {
+        if (!Files.isDirectory(stagingDir)) {
+            log.warn("StagingDirectoryWatcher: staging dir does not exist yet: {}", stagingDir);
+            log.warn("StagingDirectoryWatcher: create it and restart, or it will be created on first fetch");
+            Files.createDirectories(stagingDir);
+        }
+        WatchService watcher = FileSystems.getDefault().newWatchService();
+        Files.walk(stagingDir)
+                .filter(Files::isDirectory)
+                .filter(p -> {
+                    if (p.equals(stagingDir)) return true;
+                    String topDir = stagingDir.relativize(p).getName(0).toString();
+                    if (excludedDirs.contains(topDir)) return false;
+                    for (Path part : p) {
+                        if (SKIP_DIRS.contains(part.toString())) return false;
+                    }
+                    return true;
+                })
+                .forEach(p -> {
+                    try {
+                        p.register(watcher, ENTRY_CREATE, ENTRY_MODIFY);
+                    } catch (IOException e) {
+                        log.warn("StagingDirectoryWatcher: cannot watch {} -- {}", p, e.getMessage());
+                    }
+                });
+        Thread.ofVirtual().name("ingest-watcher").start(() -> pollLoop(watcher));
+        Thread.ofVirtual().name("ingest-initial-scan").start(this::initialScan);
+        log.info("StagingDirectoryWatcher: watching {}", stagingDir);
+    }
+
+    private static final java.util.Set<String> SKIP_EXTENSIONS = java.util.Set.of(
+            ".sha256", ".tsv", ".csv", ".gz", ".zip", ".tar", ".bin", ".db", ".sqlite",
+            ".jpg", ".jpeg", ".png", ".gif", ".svg", ".ico", ".woff", ".woff2",
+            ".mp3", ".mp4", ".avi", ".mkv", ".pdf",
+            ".js", ".css", ".lst", ".log"
+    );
+
+    private static final java.util.Set<String> SKIP_DIRS = java.util.Set.of(
+            "hts-cache"
+    );
+
+    private static final java.util.Set<String> SKIP_FILENAMES = java.util.Set.of(
+            "hts-log.txt"
+    );
+
+    // Wiki structural pages (Category_, Portal_, Special_, etc.) and HTTrack JS resource
+    // files (ext.fandom.*.html — dot in stem) are navigation/infra pages with no prose.
+    private static final java.util.Set<String> SKIP_FILENAME_PREFIXES = java.util.Set.of(
+            "category_", "portal_", "special_", "talk_", "file_",
+            "template_", "help_", "mediawiki_", "user_"
+    );
+
+    private static boolean isStructuralPage(String name) {
+        for (String prefix : SKIP_FILENAME_PREFIXES) {
+            if (name.startsWith(prefix)) return true;
+        }
+        // HTTrack saves JS resource files with .html extension; stem contains a dot
+        if (name.endsWith(".html")) {
+            String stem = name.substring(0, name.length() - 5);
+            if (stem.contains(".")) return true;
+        }
+        return false;
+    }
+
+    private boolean isIngestible(Path path) {
+        // Check excluded top-level subdirectories
+        if (path.getNameCount() > stagingDir.getNameCount()) {
+            String topDir = stagingDir.relativize(path).getName(0).toString();
+            if (excludedDirs.contains(topDir)) return false;
+        }
+        // Check excluded directory names anywhere in the path
+        for (Path part : path) {
+            if (SKIP_DIRS.contains(part.toString())) return false;
+        }
+        String name = path.getFileName().toString().toLowerCase();
+        if (SKIP_FILENAMES.contains(name)) return false;
+        if (isStructuralPage(name)) return false;
+        return SKIP_EXTENSIONS.stream().noneMatch(name::endsWith);
+    }
+
+    /** Returns the top-level subdirectory name under stagingDir, used as the source key. */
+    private String sourceName(Path file) {
+        Path rel = stagingDir.relativize(file);
+        return rel.getNameCount() > 1 ? rel.getName(0).toString() : "root";
+    }
+
+    private void ingestAndRecord(Path file) {
+        try {
+            ingestionService.ingest(file);
+            statusService.recordRun(sourceName(file));
+        } catch (Exception e) {
+            log.error("StagingDirectoryWatcher: ingest failed for {} -- {}", file, e.getMessage());
+        }
+    }
+
+    private void initialScan() {
+        log.info("StagingDirectoryWatcher: starting initial scan of {}", stagingDir);
+        try {
+            long count = Files.walk(stagingDir)
+                    .filter(Files::isRegularFile)
+                    .filter(this::isIngestible)
+                    .peek(this::ingestAndRecord)
+                    .count();
+            log.info("StagingDirectoryWatcher: initial scan complete, processed {} files", count);
+        } catch (IOException e) {
+            log.error("StagingDirectoryWatcher: initial scan failed -- {}", e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void pollLoop(WatchService watcher) {
+        while (true) {
+            WatchKey key;
+            try {
+                key = watcher.take();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                log.info("StagingDirectoryWatcher: interrupted, stopping");
+                return;
+            }
+            for (WatchEvent<?> event : key.pollEvents()) {
+                Path changed = ((Path) key.watchable()).resolve((Path) event.context());
+                if (Files.isRegularFile(changed) && isIngestible(changed)) {
+                    ingestAndRecord(changed);
+                }
+            }
+            key.reset();
+        }
+    }
+}
