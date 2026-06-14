@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ingest Watcher</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.05em;
+    }
+
+    header .subtitle {
+      margin-top: 0.4rem;
+      font-size: 0.95rem;
+      color: #94a3b8;
+    }
+
+    header .last-checked {
+      margin-top: 0.75rem;
+      font-size: 0.8rem;
+      color: #64748b;
+    }
+
+    h2.section-title {
+      max-width: 900px;
+      margin: 2rem auto 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #475569;
+      border-bottom: 1px solid #1e2130;
+      padding-bottom: 0.4rem;
+    }
+
+    .feed-table {
+      max-width: 900px;
+      margin: 0 auto;
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    .feed-table th {
+      text-align: left;
+      color: #64748b;
+      font-weight: 600;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid #2d3348;
+    }
+
+    .feed-table td {
+      padding: 0.5rem 0.75rem;
+      color: #94a3b8;
+      border-bottom: 1px solid #1a1f2e;
+    }
+
+    .feed-table tr:hover td { background: #1e2130; }
+    .feed-table td.source { color: #e2e8f0; font-weight: 500; }
+    .feed-table td.time   { color: #60a5fa; font-variant-numeric: tabular-nums; }
+    .feed-table td.age    { color: #94a3b8; }
+    .feed-table td.stale  { color: #f59e0b; }
+    .feed-table td.never  { color: #475569; font-style: italic; }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 0.5rem;
+      flex-shrink: 0;
+    }
+    .dot.fresh  { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+    .dot.stale  { background: #f59e0b; box-shadow: 0 0 6px #f59e0b88; }
+    .dot.never  { background: #475569; }
+
+    .summary {
+      max-width: 900px;
+      margin: 0 auto 1.5rem;
+      display: flex;
+      gap: 2rem;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+
+    .summary .count { font-size: 1.4rem; font-weight: 700; color: #f1f5f9; display: block; }
+    .summary .label { font-size: 0.75rem; color: #64748b; }
+
+    .btn {
+      padding: 0.3rem 0.75rem;
+      border-radius: 5px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+      border: 1px solid;
+    }
+    .btn-run {
+      background: #1a2e1a;
+      color: #86efac;
+      border-color: #166534;
+    }
+    .btn-run:hover { background: #14532d; }
+    .btn-run:disabled { opacity: 0.4; cursor: default; }
+    .btn-fetch {
+      background: #1e3358;
+      color: #93c5fd;
+      border-color: #1d4ed8;
+    }
+    .btn-fetch:hover { background: #1e40af; }
+    .btn-fetch:disabled { opacity: 0.4; cursor: default; }
+    .btn-fetch.no-script { opacity: 0.25; cursor: not-allowed; }
+    .btn-bar {
+      max-width: 900px;
+      margin: 1.5rem auto 0;
+      display: flex;
+      gap: 0.75rem;
+      justify-content: flex-end;
+    }
+    .btn-secondary {
+      background: #1e3a5f;
+      color: #93c5fd;
+      border-color: #2d5a8e;
+    }
+    .btn-secondary:hover { background: #254e82; }
+    .btn-all {
+      background: #2d1a47;
+      color: #c4b5fd;
+      border-color: #5b21b6;
+    }
+    .btn-all:hover { background: #3b1f5e; }
+    .btn-all:disabled { opacity: 0.4; cursor: default; }
+
+    .activity-banner {
+      max-width: 900px; margin: 0 auto 1rem;
+      border-radius: 8px; padding: 0.75rem 1rem;
+      display: flex; align-items: center; gap: 0.75rem;
+      font-size: 0.85rem;
+    }
+    .activity-banner.idle { background: #1a1f2e; color: #475569; border: 1px solid #1e2130; }
+    .activity-banner.busy { background: #1a2e1a; color: #86efac; border: 1px solid #166534; animation: pulse-border 1.5s ease-in-out infinite; }
+    @keyframes pulse-border { 0%,100% { border-color: #166534; } 50% { border-color: #22c55e; } }
+    .activity-banner .spinner {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid #22c55e44; border-top-color: #22c55e;
+      animation: spin 0.8s linear infinite; flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .activity-banner .file-path { font-family: monospace; font-size: 0.78rem; word-break: break-all; }
+    .activity-banner .trigger-badge {
+      font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: 4px;
+      background: #14532d; color: #86efac; border: 1px solid #166534; white-space: nowrap; flex-shrink: 0;
+    }
+    .activity-banner .trigger-badge.watcher { background: #1e3a5f; color: #93c5fd; border-color: #2d5a8e; }
+    .activity-banner .trigger-badge.startup { background: #2d1a47; color: #c4b5fd; border-color: #5b21b6; }
+
+    .log-table { max-width: 900px; margin: 0 auto; width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    .log-table td { padding: 0.35rem 0.75rem; border-bottom: 1px solid #1a1f2e; color: #64748b; font-family: monospace; }
+    .log-table td.log-file { color: #94a3b8; max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-table td.log-source { color: #e2e8f0; }
+    .log-table td.log-ok { color: #22c55e; }
+    .log-table td.log-skip { color: #475569; }
+    .log-table td.log-error { color: #ef4444; }
+    .log-table td.log-time { color: #475569; white-space: nowrap; }
+    .log-table tr:hover td { background: #1e2130; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Ingest Watcher</h1>
+  <div class="subtitle">Document ingestion pipeline &mdash; Tika parser &rarr; AllMiniLM &rarr; Qdrant</div>
+  <div class="last-checked" id="last-checked">Loading&hellip;</div>
+</header>
+
+<h2 class="section-title">Feed Sources &mdash; Last Run</h2>
+
+<div class="summary" id="summary"></div>
+
+<table class="feed-table">
+  <thead>
+    <tr>
+      <th></th>
+      <th>Source</th>
+      <th>Last Run (Local)</th>
+      <th>Age</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody id="feed-tbody">
+    <tr><td colspan="5" class="never">Loading&hellip;</td></tr>
+  </tbody>
+</table>
+
+<h2 class="section-title">Current Activity</h2>
+<div class="activity-banner idle" id="activity-banner">
+  <span id="activity-text">Idle &mdash; no file being processed</span>
+</div>
+
+<h2 class="section-title">Recent Activity</h2>
+<table class="log-table">
+  <tbody id="log-tbody"><tr><td colspan="5" style="color:#475569;padding:.5rem .75rem">No activity yet.</td></tr></tbody>
+</table>
+
+<div class="btn-bar">
+  <button class="btn btn-secondary" onclick="load()">Refresh</button>
+  <button class="btn btn-all" id="run-all-btn" onclick="runAll()">Update All</button>
+</div>
+
+<script>
+  let activityTimer = null;
+  const fetchScripts = new Set();
+
+  // Discover which sources have fetch scripts
+  async function loadFetchScripts() {
+    try {
+      const res = await fetch('/ingest/fetch-scripts');
+      const data = await res.json();
+      data.forEach(s => fetchScripts.add(s));
+    } catch { /* silent — buttons just stay greyed out */ }
+  }
+
+  function formatLocal(iso) {
+    if (!iso || iso === 'unknown') return null;
+    try { return new Date(iso).toLocaleString(); } catch { return iso; }
+  }
+
+  function ageText(iso) {
+    if (!iso || iso === 'unknown') return null;
+    const ms = Date.now() - new Date(iso).getTime();
+    const mins = Math.floor(ms / 60000);
+    if (mins < 60) return mins + 'm ago';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ago';
+    return Math.floor(hrs / 24) + 'd ago';
+  }
+
+  function elapsedText(iso) {
+    const ms = Date.now() - new Date(iso).getTime();
+    const s = Math.floor(ms / 1000);
+    return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+  }
+
+  function isStale(iso) {
+    return !iso ? false : (Date.now() - new Date(iso).getTime()) > 25 * 3600000;
+  }
+
+  function triggerBadge(trigger) {
+    const cls = trigger === 'watcher' ? 'watcher' : trigger === 'startup' ? 'startup' : '';
+    return `<span class="trigger-badge ${cls}">${trigger}</span>`;
+  }
+
+  async function pollActivity() {
+    try {
+      const res = await fetch('/ingest/activity');
+      const data = await res.json();
+      const banner = document.getElementById('activity-banner');
+      const active = data.active;
+
+      const activeFetch = data.activeFetch;
+      if (activeFetch) {
+        banner.className = 'activity-banner busy' ;
+        banner.style.borderColor = '#1d4ed8';
+        banner.innerHTML = `
+          <div class="spinner" style="border-top-color:#60a5fa;border-color:#60a5fa44"></div>
+          <span class="trigger-badge watcher" style="background:#1e3358;border-color:#1d4ed8">fetch</span>
+          <div>
+            <div style="color:#93c5fd;font-weight:600">Fetching: ${activeFetch.source}</div>
+            <div style="font-size:0.75rem;margin-top:0.2rem;color:#60a5fa">Running for ${elapsedText(activeFetch.startedAt)}</div>
+          </div>`;
+      } else if (active) {
+        banner.className = 'activity-banner busy';
+        banner.style.borderColor = '';
+        banner.innerHTML = `
+          <div class="spinner"></div>
+          ${triggerBadge(active.trigger)}
+          <div>
+            <div class="file-path">${active.file}</div>
+            <div style="font-size:0.75rem;margin-top:0.2rem;color:#4ade80">Processing for ${elapsedText(active.startedAt)}</div>
+          </div>`;
+      } else {
+        banner.className = 'activity-banner idle';
+        banner.style.borderColor = '';
+        banner.innerHTML = '<span>Idle &mdash; no file being processed</span>';
+      }
+
+      const log = (data.log || []).filter(e => e.status !== 'skipped').slice(0, 20);
+      const logTbody = document.getElementById('log-tbody');
+      if (log.length === 0) {
+        logTbody.innerHTML = '<tr><td colspan="5" style="color:#475569;padding:.5rem .75rem">No activity yet.</td></tr>';
+      } else {
+        logTbody.innerHTML = log.map(e => {
+          const statusClass = e.status === 'ok' ? 'log-ok' : e.status === 'skipped' ? 'log-skip' : 'log-error';
+          const statusText = e.status === 'ok' ? `✓ ${e.segments} seg` : e.status;
+          const elapsed = Math.round((new Date(e.finishedAt) - new Date(e.startedAt)) / 1000);
+          const fname = e.file.split('/').pop();
+          return `<tr>
+            <td class="log-source">${e.source}</td>
+            <td class="log-file" title="${e.file}">${fname}</td>
+            <td>${triggerBadge(e.trigger)}</td>
+            <td class="${statusClass}">${statusText}</td>
+            <td class="log-time">${elapsed}s &mdash; ${formatLocal(e.finishedAt)}</td>
+          </tr>`;
+        }).join('');
+      }
+
+      // Poll fast when active, slow when idle
+      clearTimeout(activityTimer);
+      activityTimer = setTimeout(pollActivity, (active || activeFetch) ? 2000 : 5000);
+    } catch {
+      clearTimeout(activityTimer);
+      activityTimer = setTimeout(pollActivity, 10000);
+    }
+  }
+
+  async function fetchSource(source) {
+    const btn = document.getElementById('fetch-btn-' + source);
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    try {
+      await fetch('/ingest/fetch/' + encodeURIComponent(source), { method: 'POST' });
+    } catch { /* ignore — activity banner will show state */ }
+    setTimeout(() => { if (btn) { btn.disabled = false; btn.textContent = 'Fetch'; } }, 3000);
+    pollActivity();
+  }
+
+  async function runSource(source) {
+    const btn = document.getElementById('run-btn-' + source);
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    try {
+      const res = await fetch('/ingest/run/' + encodeURIComponent(source), { method: 'POST' });
+      const data = await res.json();
+      if (btn) btn.textContent = '✓ ' + (data.filesProcessed ?? 0);
+    } catch {
+      if (btn) btn.textContent = 'err';
+    }
+    setTimeout(() => { if (btn) { btn.disabled = false; btn.textContent = 'Update'; } }, 3000);
+    setTimeout(load, 1500);
+    pollActivity();
+  }
+
+  async function runAll() {
+    const allBtn = document.getElementById('run-all-btn');
+    allBtn.disabled = true;
+    allBtn.textContent = 'Running…';
+    const sources = [...document.querySelectorAll('[id^="run-btn-"]')]
+      .map(b => b.id.replace('run-btn-', ''));
+    for (const source of sources) {
+      await runSource(source);
+    }
+    allBtn.disabled = false;
+    allBtn.textContent = 'Update All';
+  }
+
+  async function load() {
+    const tbody = document.getElementById('feed-tbody');
+    const summary = document.getElementById('summary');
+    try {
+      const res = await fetch('/ingest/status');
+      const data = await res.json();
+      const keys = Object.keys(data).sort();
+
+      if (keys.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="never">No runs recorded yet.</td></tr>';
+        summary.innerHTML = '';
+        return;
+      }
+
+      const staleCount = keys.filter(k => isStale(data[k])).length;
+      const freshCount = keys.length - staleCount;
+      summary.innerHTML = `
+        <div><span class="count">${keys.length}</span><span class="label">total sources</span></div>
+        <div><span class="count" style="color:#22c55e">${freshCount}</span><span class="label">fresh (&lt;25h)</span></div>
+        ${staleCount > 0 ? `<div><span class="count" style="color:#f59e0b">${staleCount}</span><span class="label">stale (&gt;25h)</span></div>` : ''}
+      `;
+
+      tbody.innerHTML = keys.map(source => {
+        const iso = data[source];
+        const formatted = formatLocal(iso);
+        const age = ageText(iso);
+        const stale = isStale(iso);
+        const dotClass = !iso ? 'never' : stale ? 'stale' : 'fresh';
+        const ageClass = stale ? 'age-stale' : 'age-ok';
+        const hasScript = fetchScripts.has(source);
+        const fetchBtn = hasScript
+          ? `<button class="btn btn-fetch" id="fetch-btn-${source}" onclick="fetchSource('${source}')">Fetch</button>`
+          : `<button class="btn btn-fetch no-script" disabled title="No fetch script for this source">Fetch</button>`;
+        return `<tr>
+          <td><span class="dot ${dotClass}"></span></td>
+          <td class="source">${source}</td>
+          ${formatted ? `<td class="time">${formatted}</td>` : '<td class="never">never</td>'}
+          ${age ? `<td class="${ageClass}">${age}</td>` : '<td></td>'}
+          <td style="display:flex;gap:.4rem">${fetchBtn}<button class="btn btn-run" id="run-btn-${source}" onclick="runSource('${source}')">Update</button></td>
+        </tr>`;
+      }).join('');
+
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="5" class="never">Ingest watcher unreachable.</td></tr>';
+      summary.innerHTML = '';
+    }
+
+    document.getElementById('last-checked').textContent =
+      'Last checked: ' + new Date().toLocaleTimeString();
+  }
+
+  loadFetchScripts().then(load);
+  setInterval(load, 30000);
+  pollActivity();
+</script>
+</body>
+</html>

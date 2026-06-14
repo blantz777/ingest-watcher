@@ -2,6 +2,7 @@ package com.lantz.ingest.service;
 
 import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.parser.DocumentParser;
+import com.lantz.ingest.status.IngestActivityTracker;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
@@ -33,6 +34,7 @@ public class IngestionService {
 
     private final DocumentParser parser;
     private final ChangeDetector changeDetector;
+    private final IngestActivityTracker tracker;
     private final EmbeddingModel embeddingModel;
     private final EmbeddingStore<TextSegment> store;
     private final DocumentSplitter splitter;
@@ -45,6 +47,7 @@ public class IngestionService {
 
     public IngestionService(DocumentParser parser,
                             ChangeDetector changeDetector,
+                            IngestActivityTracker tracker,
                             MeterRegistry meterRegistry,
                             @Value("${qdrant.host}") String host,
                             @Value("${qdrant.port}") int port,
@@ -52,6 +55,7 @@ public class IngestionService {
                             @Value("${qdrant.api-key:}") String apiKey) {
         this.parser = parser;
         this.changeDetector = changeDetector;
+        this.tracker = tracker;
         this.embeddingModel = new AllMiniLmL6V2EmbeddingModel();
         QdrantGrpcClient.Builder grpcBuilder = QdrantGrpcClient.newBuilder(host, port, false, false);
         if (apiKey != null && !apiKey.isBlank()) {
@@ -74,7 +78,13 @@ public class IngestionService {
     private static final int CHUNK_SIZE = 1_000_000;
     private static final int MIN_TEXT_LENGTH = 500;
 
+    /** Ingest triggered by file-system watcher. */
     public void ingest(Path file) {
+        ingest(file, "watcher");
+    }
+
+    /** Ingest with an explicit trigger label (e.g. "watcher", "manual", "startup"). */
+    public void ingest(Path file, String trigger) {
         if (!changeDetector.hasChanged(file)) {
             log.debug("IngestionService: skipping unchanged file {}", file);
             filesSkipped.increment();
@@ -82,6 +92,10 @@ public class IngestionService {
         }
         String source = file.getParent().getFileName().toString();
         String fileName = file.getFileName().toString();
+        String filePath = file.toString();
+        Instant startedAt = Instant.now();
+        tracker.started(filePath, source, trigger);
+
         int totalSegments = 0;
         int totalChars = 0;
         try (Reader reader = parser.streamingReader(file)) {
@@ -92,12 +106,11 @@ public class IngestionService {
                 String chunk = leftover + new String(buf, 0, read);
                 totalChars += read;
                 if (totalChars < MIN_TEXT_LENGTH && read < CHUNK_SIZE) {
-                    // First and only chunk is too short — navigation/structural page
                     log.debug("IngestionService: skipping short file ({} chars) {}", totalChars, file);
                     filesSkipped.increment();
+                    tracker.finished(filePath, source, trigger, startedAt, "skipped", 0);
                     return;
                 }
-                // keep last 256 chars as overlap context for the next chunk
                 leftover = chunk.length() > 256 ? chunk.substring(chunk.length() - 256) : chunk;
                 List<TextSegment> segments = splitter.split(Document.from(chunk)).stream()
                         .map(seg -> TextSegment.from(seg.text(),
@@ -116,14 +129,17 @@ public class IngestionService {
         } catch (Exception e) {
             log.error("IngestionService: failed to ingest {} -- {}", file, e.getMessage());
             ingestErrors.increment();
+            tracker.finished(filePath, source, trigger, startedAt, "error", 0);
             return;
         }
         if (totalSegments == 0) {
             log.warn("IngestionService: no text extracted from {}", file);
             ingestErrors.increment();
+            tracker.finished(filePath, source, trigger, startedAt, "empty", 0);
             return;
         }
         filesIngested.increment();
         log.info("IngestionService: ingested {} segments from {}", totalSegments, file);
+        tracker.finished(filePath, source, trigger, startedAt, "ok", totalSegments);
     }
 }

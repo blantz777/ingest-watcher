@@ -120,15 +120,35 @@ public class StagingDirectoryWatcher {
         return SKIP_EXTENSIONS.stream().noneMatch(name::endsWith);
     }
 
+    /**
+     * Re-ingests all files under {@code staging/<source>/}. Called from the status UI.
+     * Returns the number of files processed.
+     */
+    public int runSource(String source) throws IOException {
+        Path sourceDir = stagingDir.resolve(source);
+        if (!Files.isDirectory(sourceDir)) {
+            log.warn("StagingDirectoryWatcher.runSource: no directory for source '{}'", source);
+            return 0;
+        }
+        log.info("StagingDirectoryWatcher.runSource: manual run for '{}'", source);
+        long count = Files.walk(sourceDir)
+                .filter(Files::isRegularFile)
+                .filter(this::isIngestible)
+                .peek(p -> ingestAndRecord(p, "manual"))
+                .count();
+        log.info("StagingDirectoryWatcher.runSource: '{}' complete, {} files", source, count);
+        return (int) count;
+    }
+
     /** Returns the top-level subdirectory name under stagingDir, used as the source key. */
     private String sourceName(Path file) {
         Path rel = stagingDir.relativize(file);
         return rel.getNameCount() > 1 ? rel.getName(0).toString() : "root";
     }
 
-    private void ingestAndRecord(Path file) {
+    private void ingestAndRecord(Path file, String trigger) {
         try {
-            ingestionService.ingest(file);
+            ingestionService.ingest(file, trigger);
             statusService.recordRun(sourceName(file));
         } catch (Exception e) {
             log.error("StagingDirectoryWatcher: ingest failed for {} -- {}", file, e.getMessage());
@@ -141,7 +161,7 @@ public class StagingDirectoryWatcher {
             long count = Files.walk(stagingDir)
                     .filter(Files::isRegularFile)
                     .filter(this::isIngestible)
-                    .peek(this::ingestAndRecord)
+                    .peek(p -> ingestAndRecord(p, "startup"))
                     .count();
             log.info("StagingDirectoryWatcher: initial scan complete, processed {} files", count);
         } catch (IOException e) {
@@ -163,7 +183,7 @@ public class StagingDirectoryWatcher {
             for (WatchEvent<?> event : key.pollEvents()) {
                 Path changed = ((Path) key.watchable()).resolve((Path) event.context());
                 if (Files.isRegularFile(changed) && isIngestible(changed)) {
-                    ingestAndRecord(changed);
+                    ingestAndRecord(changed, "watcher");
                 }
             }
             key.reset();
