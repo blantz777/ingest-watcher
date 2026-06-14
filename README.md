@@ -1,0 +1,87 @@
+# Ingest Watcher
+
+A Spring Boot service that monitors staging directories for new content, parses documents
+with Apache Tika, generates embeddings with AllMiniLM-L6-v2, and stores them in Qdrant for
+RAG retrieval by the [AI Router](http://10.0.1.251:8080/).
+
+Runs on `10.0.1.252:8081`. Dashboard: [http://10.0.1.252:8081/](http://10.0.1.252:8081/)
+
+## How it works
+
+1. Feed scripts in `scripts/feeds/` download content into `~/ingest/staging/{source}/`
+2. The file watcher detects new or changed files
+3. Apache Tika extracts plain text; unchanged files are skipped via SHA-256 sidecars
+4. Text is chunked, embedded, and upserted into Qdrant
+5. A `.last_run` timestamp is written to `~/ingest/status/{source}.last_run`
+
+## Build
+
+```bash
+./gradlew bootJar
+```
+
+## Deploy
+
+```bash
+scp build/libs/ingest-watcher-*.jar brian@10.0.1.252:~/ingest/lib/
+ssh brian@10.0.1.252 '~/ingest/scripts/run.sh'
+```
+
+## Adding a new feed
+
+### 1. Create `scripts/feeds/{source}.sh`
+
+**RSS:**
+```bash
+#!/bin/bash
+~/ingest/scripts/fetch-rss.sh https://example.com/feed.xml ~/ingest/staging/{source}
+```
+
+**Site mirror (HTTrack):**
+```bash
+#!/bin/bash
+~/ingest/scripts/fetch-httrack.sh {source} "https://example.com/docs/" \
+  -O ~/ingest/staging/{source} -r2 +*.html --mirror --robots=0
+```
+
+### 2. Deploy the script
+
+```bash
+chmod +x scripts/feeds/{source}.sh
+scp scripts/feeds/{source}.sh brian@10.0.1.252:~/ingest/scripts/feeds/
+```
+
+The source appears on the dashboard immediately with a Fetch button — no restart needed.
+
+### 3. Schedule it (`scripts/crontab.txt`)
+
+All times are UTC. EDT = UTC-4, EST = UTC-5.
+
+```
+0 9 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/{source}
+```
+
+Reinstall: `crontab ~/ingest/scripts/crontab.txt`
+
+## Scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/feeds/{source}.sh` | Per-feed trigger — one file per source |
+| `scripts/fetch-rss.sh` | Downloads an RSS/Atom feed via curl |
+| `scripts/fetch-httrack.sh` | Mirrors a site with HTTrack |
+| `scripts/fetch-imdb.sh` | Downloads IMDB datasets |
+| `scripts/crontab.txt` | Full cron schedule (UTC times) |
+| `scripts/run.sh` | Launch script for the server |
+
+## Configuration
+
+See `src/main/resources/application.properties`. Key settings:
+
+| Property | Default |
+|---|---|
+| `ingest.staging-dir` | `~/ingest/staging` |
+| `ingest.status-dir` | `~/ingest/status` |
+| `fetch.script-dir` | `~/ingest/scripts/feeds` |
+| `qdrant.host` | `10.0.0.254` |
+| `qdrant.collection` | `documents` |
