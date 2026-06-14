@@ -1,0 +1,46 @@
+# All times are UTC (server timezone). EDT = UTC-4, EST = UTC-5.
+# Intended local times are shown in comments.
+
+# News RSS -- every 4 hours
+0 */4 * * *  curl -s -X POST http://localhost:8081/ingest/fetch/npr
+0 */4 * * *  curl -s -X POST http://localhost:8081/ingest/fetch/bbc
+0 */4 * * *  curl -s -X POST http://localhost:8081/ingest/fetch/arstechnica
+
+# Fox News -- daily 7am local (11:00 UTC)
+0 11 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/foxnews
+0 11 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/foxnews-politics
+0 11 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/foxnews-tech
+0 11 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/foxnews-entertainment
+
+# Apple/Mac RSS -- daily 5am local (09:00 UTC)
+0 9 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/macrumors
+0 9 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/9to5mac
+0 9 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/appleinsider
+
+# Anthropic / AI news -- 5:15am local (09:15 UTC)
+15 9 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/hackernews
+15 9 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/simonwillison
+
+# AI / Dev news RSS -- 5:30am local (09:30 UTC)
+30 9 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/theverge-ai
+30 9 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/infoq-ai
+30 9 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/ollama-blog
+
+# Entertainment RSS -- daily 6am local (10:00 UTC)
+0 10 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/deadline
+0 10 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/thr
+
+# Site mirrors -- weekly Sunday 2am local (06:00 UTC)
+0 6 * * 0    curl -s -X POST http://localhost:8081/ingest/fetch/spring-docs
+0 6 * * 0    curl -s -X POST http://localhost:8081/ingest/fetch/langchain4j-docs
+0 6 * * 0    curl -s -X POST http://localhost:8081/ingest/fetch/baeldung
+0 6 * * 0    curl -s -X POST http://localhost:8081/ingest/fetch/anthropic-doc
+0 6 * * 0    curl -s -X POST http://localhost:8081/ingest/fetch/qdrant-doc
+0 6 * * 0    curl -s -X POST http://localhost:8081/ingest/fetch/spring-ai-docs
+
+# Fandom wikis -- monthly 1st 3am local (07:00 UTC)
+0 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/memory-alpha
+0 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/wookieepedia
+
+# IMDB datasets -- monthly 1st 4am local (08:00 UTC)
+0 8 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/imdb
