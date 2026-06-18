@@ -74,6 +74,7 @@ The pipeline runs on **Intel Mini #1 (10.0.1.252)**, which is freed from inferen
 |---|---|---|---|---|
 | Memory Alpha (Star Trek) | `https://memory-alpha.fandom.com/wiki/` | HTTrack scoped | Monthly | HTML |
 | Wookieepedia (Star Wars) | `https://starwars.fandom.com/wiki/` | HTTrack scoped | Monthly | HTML |
+| Arrowverse Wiki (DC TV) | `https://arrow.fandom.com/wiki/` | HTTrack scoped | Monthly | HTML |
 | Tor.com | `https://www.tor.com/` | HTTrack `-r2` | Weekly | HTML |
 
 > **Note on fandom wikis:** Scope HTTrack to the `/wiki/` namespace only. The ingestion watcher automatically skips files whose names start with `Category_`, `Portal_`, `Special_`, `Talk_`, `File_`, `Template_`, `User_`, or `Help_` — these are navigation pages with no prose content. HTTrack also saves JavaScript resource files with `.html` extensions (e.g. `ext.fandom.DatacenterPreference.html`); these are filtered by detecting a dot in the filename stem before `.html`.
@@ -413,6 +414,7 @@ Add to `crontab -e` on Intel Mini #1:
 # Fandom wikis — monthly (1st of month, 3am)
 0 3 1 * *    ~/ingest/scripts/fetch-httrack.sh "https://memory-alpha.fandom.com/wiki/Main_Page" ~/ingest/staging/memory-alpha 3 "+memory-alpha.fandom.com/wiki/*" "-memory-alpha.fandom.com/wiki/Special:*" "-memory-alpha.fandom.com/wiki/User:*" "-memory-alpha.fandom.com/wiki/Talk:*"
 0 3 1 * *    ~/ingest/scripts/fetch-httrack.sh "https://starwars.fandom.com/wiki/Main_Page" ~/ingest/staging/wookieepedia 3 "+starwars.fandom.com/wiki/*" "-starwars.fandom.com/wiki/Special:*" "-starwars.fandom.com/wiki/User:*" "-starwars.fandom.com/wiki/Talk:*"
+0 3 1 * *    ~/ingest/scripts/fetch-httrack.sh "https://arrow.fandom.com/wiki/Arrowverse_Wiki" ~/ingest/staging/arrowverse 3 "+arrow.fandom.com/wiki/*" "-arrow.fandom.com/wiki/Special:*"
 ```
 
 ---

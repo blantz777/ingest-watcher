@@ -41,6 +41,7 @@
 # Fandom wikis -- monthly 1st 3am local (07:00 UTC)
 0 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/memory-alpha
 0 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/wookieepedia
+0 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/arrowverse
 
 # IMDB datasets -- monthly 1st 4am local (08:00 UTC)
 0 8 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/imdb
