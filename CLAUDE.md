@@ -74,7 +74,20 @@ Add `scripts/feeds/{source}.sh`. It must call one of the base scripts:
 #!/bin/bash
 ~/ingest/scripts/fetch-httrack.sh {source} "https://example.com/docs/" \
   -O ~/ingest/staging/{source} -r2 +*.html --mirror --robots=0
+# Trigger ingestion after fetch completes (WatchService only sees files in dirs registered at startup)
+curl -s -X POST http://localhost:8081/ingest/run/{source}
 ```
+
+> **WatchService limitation:** `StagingDirectoryWatcher` registers directories at startup only.
+> HTTrack creates subdirectories during mirroring that are never registered, so the WatchService
+> misses those files. The `curl …/ingest/run/{source}` line at the end of HTTrack feed scripts
+> is the fix — it triggers a full walk of the staged directory after the fetch completes.
+> RSS feeds write files directly into the top-level staging directory (already registered) so
+> they don't need the extra `run` call.
+>
+> If you add a new feed source while ingest-watcher is running, **restart the app** so the new
+> staging directory is registered with WatchService. Or include the `run` call in the feed script
+> and rely on that exclusively.
 
 The base scripts write `~/ingest/status/{source}.last_run` on completion (success or error),
 which makes the source appear on the dashboard.
@@ -121,7 +134,9 @@ src/main/java/com/lantz/ingest/
 │   │                                /ingest/run/{source}
 │   └── IngestStatusService.java     Writes {source}.last_run timestamp files
 └── watcher/
-    └── StagingDirectoryWatcher.java WatchService loop; triggers ingestion on new files
+    └── StagingDirectoryWatcher.java WatchService loop + runSource/initialScan (Files.walkFileTree
+        │                                with visitFileFailed returning CONTINUE — survives broken
+        │                                symlinks and race-deleted files without aborting the walk)
 ```
 
 ## API endpoints

@@ -8,11 +8,15 @@ import com.lantz.ingest.status.IngestStatusService;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -131,13 +135,24 @@ public class StagingDirectoryWatcher {
             return 0;
         }
         log.info("StagingDirectoryWatcher.runSource: manual run for '{}'", source);
-        long count = Files.walk(sourceDir)
-                .filter(Files::isRegularFile)
-                .filter(this::isIngestible)
-                .peek(p -> ingestAndRecord(p, "manual"))
-                .count();
-        log.info("StagingDirectoryWatcher.runSource: '{}' complete, {} files", source, count);
-        return (int) count;
+        AtomicInteger count = new AtomicInteger(0);
+        Files.walkFileTree(sourceDir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                if (isIngestible(file)) {
+                    ingestAndRecord(file, "manual");
+                    count.incrementAndGet();
+                }
+                return FileVisitResult.CONTINUE;
+            }
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException exc) {
+                log.warn("StagingDirectoryWatcher.runSource: skipping unreadable file {} -- {}", file, exc.getMessage());
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        log.info("StagingDirectoryWatcher.runSource: '{}' complete, {} files", source, count.get());
+        return count.get();
     }
 
     /** Returns the top-level subdirectory name under stagingDir, used as the source key. */
@@ -157,16 +172,27 @@ public class StagingDirectoryWatcher {
 
     private void initialScan() {
         log.info("StagingDirectoryWatcher: starting initial scan of {}", stagingDir);
+        AtomicInteger count = new AtomicInteger(0);
         try {
-            long count = Files.walk(stagingDir)
-                    .filter(Files::isRegularFile)
-                    .filter(this::isIngestible)
-                    .peek(p -> ingestAndRecord(p, "startup"))
-                    .count();
-            log.info("StagingDirectoryWatcher: initial scan complete, processed {} files", count);
+            Files.walkFileTree(stagingDir, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    if (isIngestible(file)) {
+                        ingestAndRecord(file, "startup");
+                        count.incrementAndGet();
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException exc) {
+                    log.warn("StagingDirectoryWatcher: skipping unreadable file {} -- {}", file, exc.getMessage());
+                    return FileVisitResult.CONTINUE;
+                }
+            });
         } catch (IOException e) {
             log.error("StagingDirectoryWatcher: initial scan failed -- {}", e.getMessage());
         }
+        log.info("StagingDirectoryWatcher: initial scan complete, processed {} files", count.get());
     }
 
     @SuppressWarnings("unchecked")
