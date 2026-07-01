@@ -374,7 +374,7 @@
     try {
       const res = await fetch('/ingest/status');
       const data = await res.json();
-      const keys = Object.keys(data).sort();
+      const keys = [...new Set([...Object.keys(data), ...fetchScripts])].sort();
 
       if (keys.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" class="never">No runs recorded yet.</td></tr>';
