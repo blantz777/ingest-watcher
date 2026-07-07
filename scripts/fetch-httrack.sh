@@ -4,5 +4,5 @@
 SOURCE=$1
 shift
 mkdir -p ~/ingest/status
-echo "yes" | httrack "$@"
+echo "yes" | /usr/local/bin/httrack "$@"
 date -u +"%Y-%m-%dT%H:%M:%SZ" > ~/ingest/status/${SOURCE}.last_run

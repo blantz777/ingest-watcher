@@ -38,6 +38,9 @@ configurations.all {
             details.useVersion '1.5.18'
         }
     }
+    // DJL dropped osx-x86_64 (Intel Mac) native tokenizers builds after 0.28.0; mini3 is Intel Mac.
+    resolutionStrategy.force 'ai.djl:api:0.28.0'
+    resolutionStrategy.force 'ai.djl.huggingface:tokenizers:0.28.0'
 }
 
 test {
