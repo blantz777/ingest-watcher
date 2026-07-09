@@ -258,8 +258,24 @@
     return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's';
   }
 
-  function isStale(iso) {
-    return !iso ? false : (Date.now() - new Date(iso).getTime()) > 25 * 3600000;
+  // Expected fetch interval per source, matching scripts/crontab.txt cadence groups.
+  // Threshold = interval + buffer, so a source only flags stale once it's actually overdue.
+  const STALE_HOURS = {
+    // every 4 hours (+2h buffer)
+    npr: 6, bbc: 6, arstechnica: 6,
+    // weekly Sunday (+1 day buffer)
+    'spring-docs': 192, 'langchain4j-docs': 192, baeldung: 192,
+    'anthropic-doc': 192, 'qdrant-doc': 192, 'spring-ai-docs': 192,
+    // monthly 1st (+3 day buffer)
+    'memory-alpha': 792, wookieepedia: 792, arrowverse: 792, 'marvel-database': 792,
+    imdb: 792,
+  };
+  const DEFAULT_STALE_HOURS = 27; // daily feeds (+3h buffer) and anything unmapped
+
+  function isStale(iso, source) {
+    if (!iso) return false;
+    const hours = STALE_HOURS[source] ?? DEFAULT_STALE_HOURS;
+    return (Date.now() - new Date(iso).getTime()) > hours * 3600000;
   }
 
   function triggerBadge(trigger) {
@@ -382,19 +398,19 @@
         return;
       }
 
-      const staleCount = keys.filter(k => isStale(data[k])).length;
+      const staleCount = keys.filter(k => isStale(data[k], k)).length;
       const freshCount = keys.length - staleCount;
       summary.innerHTML = `
         <div><span class="count">${keys.length}</span><span class="label">total sources</span></div>
-        <div><span class="count" style="color:#22c55e">${freshCount}</span><span class="label">fresh (&lt;25h)</span></div>
-        ${staleCount > 0 ? `<div><span class="count" style="color:#f59e0b">${staleCount}</span><span class="label">stale (&gt;25h)</span></div>` : ''}
+        <div><span class="count" style="color:#22c55e">${freshCount}</span><span class="label">fresh</span></div>
+        ${staleCount > 0 ? `<div><span class="count" style="color:#f59e0b">${staleCount}</span><span class="label">stale (overdue)</span></div>` : ''}
       `;
 
       tbody.innerHTML = keys.map(source => {
         const iso = data[source];
         const formatted = formatLocal(iso);
         const age = ageText(iso);
-        const stale = isStale(iso);
+        const stale = isStale(iso, source);
         const dotClass = !iso ? 'never' : stale ? 'stale' : 'fresh';
         const ageClass = stale ? 'age-stale' : 'age-ok';
         const hasScript = fetchScripts.has(source);
