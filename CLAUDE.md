@@ -57,6 +57,14 @@ See `scripts/crontab.txt` for the full schedule. Install with:
 crontab ~/ingest/scripts/crontab.txt
 ```
 
+Cadence groups: most feeds run every 4h or daily; 6 doc-mirror sources (`spring-docs`,
+`langchain4j-docs`, `baeldung`, `anthropic-doc`, `qdrant-doc`, `spring-ai-docs`) run weekly
+(Sunday); 5 sources (`memory-alpha`, `wookieepedia`, `arrowverse`, `marvel-database`, `imdb`) run
+monthly (1st). The dashboard (`static/index.html`, `STALE_HOURS` map) flags a source stale based
+on its own cadence, not a flat threshold — a weekly doc mirror isn't "stale" just because it's a
+few days old. Adding a new feed at a non-default cadence (not every-4h or daily) means adding it
+to `STALE_HOURS` too, or it falls back to the 27h daily default and will falsely show stale.
+
 ## Adding a new feed
 
 ### 1. Create the feed script

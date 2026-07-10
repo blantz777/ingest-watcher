@@ -1,2 +1,2 @@
 #!/bin/bash
-~/ingest/scripts/fetch-httrack.sh qdrant-doc "https://qdrant.tech/documentation/" -O ~/ingest/staging/qdrant-docs -r2 +*.html -*.css -*.js -*.png --robots=0
+~/ingest/scripts/fetch-httrack.sh qdrant-doc "https://qdrant.tech/documentation/" -O ~/ingest/staging/qdrant-doc -r2 +*.html -*.css -*.js -*.png --robots=0
