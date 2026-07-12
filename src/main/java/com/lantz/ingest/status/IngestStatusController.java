@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * REST endpoints backing the status dashboard: last-run timestamps per source, live ingest/fetch
+ * activity, the list of sources with a fetch script, and on-demand fetch/re-ingest triggers.
+ */
 @RestController
 public class IngestStatusController {
 
@@ -26,6 +30,15 @@ public class IngestStatusController {
     private final IngestActivityTracker activityTracker;
     private final FetchService fetchService;
 
+    /**
+     * Creates the controller.
+     *
+     * @param statusDir directory containing {@code {source}.last_run} timestamp files, bound from
+     *     {@code ingest.status-dir}
+     * @param watcher used to trigger a full re-ingest of a source's staged files
+     * @param activityTracker source of live active-file/fetch state and logs
+     * @param fetchService used to check for and trigger per-source fetch scripts
+     */
     public IngestStatusController(@Value("${ingest.status-dir}") String statusDir,
                                    StagingDirectoryWatcher watcher,
                                    IngestActivityTracker activityTracker,
@@ -36,6 +49,12 @@ public class IngestStatusController {
         this.fetchService = fetchService;
     }
 
+    /**
+     * Reads every {@code {source}.last_run} file in the status directory.
+     *
+     * @return map of source name to its last-run timestamp string; {@code "unknown"} for any file
+     *     that fails to read; empty if the status directory doesn't exist
+     */
     @GetMapping(value = "/ingest/status", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, String> status() {
         Map<String, String> result = new TreeMap<>();
@@ -58,6 +77,13 @@ public class IngestStatusController {
         return result;
     }
 
+    /**
+     * Reports live ingest/fetch activity: the currently-active file (if any), the currently-active
+     * fetch (if any), and the recent ingest and fetch logs.
+     *
+     * @return map with keys {@code active}, {@code activeFetch}, {@code log}, and {@code
+     *     fetchLog}, suitable for direct JSON serialization
+     */
     @GetMapping(value = "/ingest/activity", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> activity() {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -108,11 +134,23 @@ public class IngestStatusController {
         return result;
     }
 
+    /**
+     * Lists sources that have a fetch script, for populating the dashboard's fetch buttons.
+     *
+     * @return sorted list of source names with a {@code {source}.sh} script
+     */
     @GetMapping(value = "/ingest/fetch-scripts", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<String> fetchScripts() {
         return fetchService.availableSources();
     }
 
+    /**
+     * Triggers an asynchronous fetch for a source.
+     *
+     * @param source the source name to fetch
+     * @return 202 Accepted if the fetch was started, or 400 Bad Request if no fetch script exists
+     *     for the source
+     */
     @PostMapping("/ingest/fetch/{source}")
     public ResponseEntity<Map<String, Object>> fetch(@PathVariable String source) {
         if (!fetchService.scriptExists(source)) {
@@ -123,6 +161,14 @@ public class IngestStatusController {
         return ResponseEntity.accepted().body(Map.of("source", source, "status", "fetch started"));
     }
 
+    /**
+     * Synchronously walks {@code staging/<source>/} and re-ingests every eligible file, via
+     * {@link StagingDirectoryWatcher#runSource}.
+     *
+     * @param source the source name to re-ingest
+     * @return 200 OK with the number of files processed, or 500 Internal Server Error if the walk
+     *     failed
+     */
     @PostMapping("/ingest/run/{source}")
     public ResponseEntity<Map<String, Object>> run(@PathVariable String source) {
         try {

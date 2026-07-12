@@ -11,6 +11,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+/**
+ * Writes {@code {source}.last_run} timestamp files that record when each source was last
+ * successfully processed, for display on the status dashboard.
+ */
 @Service
 public class IngestStatusService {
 
@@ -18,17 +22,32 @@ public class IngestStatusService {
 
     private final Path statusDir;
 
+    /**
+     * Creates the service.
+     *
+     * @param statusDir directory where {@code {source}.last_run} files are written, bound from
+     *     {@code ingest.status-dir}
+     */
     public IngestStatusService(@Value("${ingest.status-dir}") String statusDir) {
         this.statusDir = Path.of(statusDir);
     }
 
+    /**
+     * Ensures the status directory exists, creating it (and any missing parents) if necessary.
+     *
+     * @throws IOException if the directory cannot be created
+     */
     @PostConstruct
     public void init() throws IOException {
         Files.createDirectories(statusDir);
         log.info("IngestStatusService: status dir = {}", statusDir.toAbsolutePath());
     }
 
-    /** Call after successfully ingesting a file to record the source's last-run timestamp. */
+    /**
+     * Call after successfully ingesting a file to record the source's last-run timestamp.
+     *
+     * @param source the source name whose {@code .last_run} file should be updated to now
+     */
     public void recordRun(String source) {
         try {
             Path file = statusDir.resolve(source + ".last_run");

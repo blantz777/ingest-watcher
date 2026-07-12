@@ -22,6 +22,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+/**
+ * Watches {@code ingest.staging-dir} for new or modified files using the JDK {@link WatchService},
+ * and hands eligible files to {@link IngestionService}. Registers watches on all subdirectories
+ * present at startup via {@link #start}; also exposes {@link #runSource} for on-demand re-walks
+ * of a single source (used to pick up subdirectories, like those created by HTTrack mid-mirror,
+ * that were never registered with the watch service).
+ */
 @Component
 public class StagingDirectoryWatcher {
 
@@ -32,6 +39,15 @@ public class StagingDirectoryWatcher {
     private final Path stagingDir;
     private final java.util.Set<String> excludedDirs;
 
+    /**
+     * Creates the watcher.
+     *
+     * @param ingestionService used to ingest eligible files as they are discovered
+     * @param statusService used to record each source's last-run timestamp after ingest
+     * @param stagingDir root directory to watch, bound from {@code ingest.staging-dir}
+     * @param excludedDirs comma-separated top-level subdirectory names to skip entirely, bound
+     *     from {@code ingest.excluded-dirs}; blank means none excluded
+     */
     public StagingDirectoryWatcher(IngestionService ingestionService,
                                    IngestStatusService statusService,
                                    @Value("${ingest.staging-dir}") String stagingDir,
@@ -43,6 +59,14 @@ public class StagingDirectoryWatcher {
                 : java.util.Set.of(excludedDirs.split(","));
     }
 
+    /**
+     * Registers a watch on the staging directory and every eligible subdirectory present at
+     * startup, then starts the poll loop and an initial full scan on separate virtual threads.
+     * Creates the staging directory if it does not yet exist.
+     *
+     * @throws IOException if the watch service cannot be created or the staging directory cannot
+     *     be created/walked
+     */
     @PostConstruct
     public void start() throws IOException {
         if (!Files.isDirectory(stagingDir)) {
@@ -127,6 +151,10 @@ public class StagingDirectoryWatcher {
     /**
      * Re-ingests all files under {@code staging/<source>/}. Called from the status UI.
      * Returns the number of files processed.
+     *
+     * @param source the source name whose staging subdirectory should be walked
+     * @return the number of eligible files processed; 0 if the source directory doesn't exist
+     * @throws IOException if the directory walk fails
      */
     public int runSource(String source) throws IOException {
         Path sourceDir = stagingDir.resolve(source);

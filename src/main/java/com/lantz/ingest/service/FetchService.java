@@ -13,6 +13,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+/**
+ * Runs per-source {@code feeds/{source}.sh} fetch scripts as background subprocesses, one at a
+ * time, and reports progress through {@link IngestActivityTracker}.
+ */
 @Service
 public class FetchService {
 
@@ -26,17 +30,34 @@ public class FetchService {
         return t;
     });
 
+    /**
+     * Creates the service.
+     *
+     * @param scriptDir directory scanned for {@code {source}.sh} feed scripts, bound from
+     *     {@code fetch.script-dir}
+     * @param tracker activity tracker updated as fetches start and finish
+     */
     public FetchService(@Value("${fetch.script-dir:${user.home}/ingest/scripts}") String scriptDir,
                         IngestActivityTracker tracker) {
         this.scriptDir = Path.of(scriptDir);
         this.tracker = tracker;
     }
 
+    /**
+     * Checks whether a fetch script exists for the given source.
+     *
+     * @param source the source name
+     * @return {@code true} if {@code {source}.sh} exists in the script directory
+     */
     public boolean scriptExists(String source) {
         return Files.isRegularFile(scriptDir.resolve(source + ".sh"));
     }
 
-    /** Returns all source names that have a {source}.sh script in the feeds dir. */
+    /**
+     * Returns all source names that have a {source}.sh script in the feeds dir.
+     *
+     * @return sorted list of source names; empty if the script directory is missing or unreadable
+     */
     public java.util.List<String> availableSources() {
         if (!Files.isDirectory(scriptDir)) return java.util.List.of();
         try (var stream = Files.list(scriptDir)) {
@@ -55,6 +76,9 @@ public class FetchService {
     /**
      * Runs fetch-{source}.sh asynchronously. Returns immediately.
      * Progress is visible via IngestActivityTracker.
+     *
+     * @param source the source name whose script should be run; ignored (with a warning logged)
+     *     if a fetch is already in progress for another source
      */
     public void fetchAsync(String source) {
         if (tracker.getActiveFetch() != null) {
