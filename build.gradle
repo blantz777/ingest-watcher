@@ -2,7 +2,43 @@ plugins {
     id 'org.springframework.boot' version '3.5.3'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'java'
+    id 'pmd'
+    id 'com.diffplug.spotless'     version '8.6.0'
 }
+
+// ── Spotless code formatting ──────────────────────────────────────────────────
+// Auto-formats main and test sources before every compileJava.
+//
+// Google Java Format requires --add-exports JVM flags on Java 16+. Spotless injects
+// these automatically in most cases. If you see InaccessibleObjectException on first
+// run, add the following to ~/.gradle/gradle.properties:
+//
+//   org.gradle.jvmargs=\
+//     --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED \
+//     --add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED \
+//     --add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED \
+//     --add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED \
+//     --add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED \
+//     --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
+spotless {
+    java {
+        removeUnusedImports()
+        googleJavaFormat()
+    }
+}
+tasks.named('compileJava') { dependsOn 'spotlessApply' }
+
+// ── PMD static analysis ───────────────────────────────────────────────────────
+// Runs on main sources as part of every build (wired into 'check' → 'build').
+// Runs after tests so it appears at the end of the build output.
+pmd {
+    toolVersion   = '7.3.0'
+    consoleOutput = true
+    ruleSets      = []
+    ruleSetFiles  = files('pmd-ruleset.xml')
+}
+tasks.named('pmdTest') { enabled = false }
+tasks.named('pmdMain') { mustRunAfter test }
 
 group = 'com.lantz'
 version = '0.0.1-SNAPSHOT'

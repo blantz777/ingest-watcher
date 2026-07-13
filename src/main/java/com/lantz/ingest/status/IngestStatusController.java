@@ -2,11 +2,11 @@ package com.lantz.ingest.status;
 
 import com.lantz.ingest.service.FetchService;
 import com.lantz.ingest.watcher.StagingDirectoryWatcher;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -25,158 +25,171 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class IngestStatusController {
 
-    private final Path statusDir;
-    private final StagingDirectoryWatcher watcher;
-    private final IngestActivityTracker activityTracker;
-    private final FetchService fetchService;
+  private final Path statusDir;
+  private final StagingDirectoryWatcher watcher;
+  private final IngestActivityTracker activityTracker;
+  private final FetchService fetchService;
 
-    /**
-     * Creates the controller.
-     *
-     * @param statusDir directory containing {@code {source}.last_run} timestamp files, bound from
-     *     {@code ingest.status-dir}
-     * @param watcher used to trigger a full re-ingest of a source's staged files
-     * @param activityTracker source of live active-file/fetch state and logs
-     * @param fetchService used to check for and trigger per-source fetch scripts
-     */
-    public IngestStatusController(@Value("${ingest.status-dir}") String statusDir,
-                                   StagingDirectoryWatcher watcher,
-                                   IngestActivityTracker activityTracker,
-                                   FetchService fetchService) {
-        this.statusDir = Path.of(statusDir);
-        this.watcher = watcher;
-        this.activityTracker = activityTracker;
-        this.fetchService = fetchService;
+  /**
+   * Creates the controller.
+   *
+   * @param statusDir directory containing {@code {source}.last_run} timestamp files, bound from
+   *     {@code ingest.status-dir}
+   * @param watcher used to trigger a full re-ingest of a source's staged files
+   * @param activityTracker source of live active-file/fetch state and logs
+   * @param fetchService used to check for and trigger per-source fetch scripts
+   */
+  public IngestStatusController(
+      @Value("${ingest.status-dir}") String statusDir,
+      StagingDirectoryWatcher watcher,
+      IngestActivityTracker activityTracker,
+      FetchService fetchService) {
+    this.statusDir = Path.of(statusDir);
+    this.watcher = watcher;
+    this.activityTracker = activityTracker;
+    this.fetchService = fetchService;
+  }
+
+  /**
+   * Reads every {@code {source}.last_run} file in the status directory.
+   *
+   * @return map of source name to its last-run timestamp string; {@code "unknown"} for any file
+   *     that fails to read; empty if the status directory doesn't exist
+   */
+  @GetMapping(value = "/ingest/status", produces = MediaType.APPLICATION_JSON_VALUE)
+  public Map<String, String> status() {
+    Map<String, String> result = new TreeMap<>();
+    if (!Files.isDirectory(statusDir)) {
+      return result;
+    }
+    try (Stream<Path> files = Files.list(statusDir)) {
+      files
+          .filter(p -> p.getFileName().toString().endsWith(".last_run"))
+          .forEach(
+              p -> {
+                String source = p.getFileName().toString().replace(".last_run", "");
+                try {
+                  result.put(source, Files.readString(p).strip());
+                } catch (IOException e) {
+                  result.put(source, "unknown");
+                }
+              });
+    } catch (IOException e) {
+      // return whatever we collected
+    }
+    return result;
+  }
+
+  /**
+   * Reports live ingest/fetch activity: the currently-active file (if any), the currently-active
+   * fetch (if any), and the recent ingest and fetch logs.
+   *
+   * @return map with keys {@code active}, {@code activeFetch}, {@code log}, and {@code fetchLog},
+   *     suitable for direct JSON serialization
+   */
+  @GetMapping(value = "/ingest/activity", produces = MediaType.APPLICATION_JSON_VALUE)
+  public Map<String, Object> activity() {
+    Map<String, Object> result = new LinkedHashMap<>();
+
+    IngestActivityTracker.ActiveFile active = activityTracker.getActive();
+    if (active != null) {
+      Map<String, Object> a = new LinkedHashMap<>();
+      a.put("file", active.path());
+      a.put("source", active.source());
+      a.put("trigger", active.trigger());
+      a.put("startedAt", active.startedAt().toString());
+      result.put("active", a);
+    } else {
+      result.put("active", null);
     }
 
-    /**
-     * Reads every {@code {source}.last_run} file in the status directory.
-     *
-     * @return map of source name to its last-run timestamp string; {@code "unknown"} for any file
-     *     that fails to read; empty if the status directory doesn't exist
-     */
-    @GetMapping(value = "/ingest/status", produces = MediaType.APPLICATION_JSON_VALUE)
-    public Map<String, String> status() {
-        Map<String, String> result = new TreeMap<>();
-        if (!Files.isDirectory(statusDir)) {
-            return result;
-        }
-        try (Stream<Path> files = Files.list(statusDir)) {
-            files.filter(p -> p.getFileName().toString().endsWith(".last_run"))
-                 .forEach(p -> {
-                     String source = p.getFileName().toString().replace(".last_run", "");
-                     try {
-                         result.put(source, Files.readString(p).strip());
-                     } catch (IOException e) {
-                         result.put(source, "unknown");
-                     }
-                 });
-        } catch (IOException e) {
-            // return whatever we collected
-        }
-        return result;
+    IngestActivityTracker.ActiveFetch activeFetch = activityTracker.getActiveFetch();
+    if (activeFetch != null) {
+      Map<String, Object> f = new LinkedHashMap<>();
+      f.put("source", activeFetch.source());
+      f.put("startedAt", activeFetch.startedAt().toString());
+      result.put("activeFetch", f);
+    } else {
+      result.put("activeFetch", null);
     }
 
-    /**
-     * Reports live ingest/fetch activity: the currently-active file (if any), the currently-active
-     * fetch (if any), and the recent ingest and fetch logs.
-     *
-     * @return map with keys {@code active}, {@code activeFetch}, {@code log}, and {@code
-     *     fetchLog}, suitable for direct JSON serialization
-     */
-    @GetMapping(value = "/ingest/activity", produces = MediaType.APPLICATION_JSON_VALUE)
-    public Map<String, Object> activity() {
-        Map<String, Object> result = new LinkedHashMap<>();
+    result.put(
+        "log",
+        activityTracker.getLog().stream()
+            .map(
+                e -> {
+                  Map<String, Object> m = new LinkedHashMap<>();
+                  m.put("file", e.path());
+                  m.put("source", e.source());
+                  m.put("trigger", e.trigger());
+                  m.put("startedAt", e.startedAt().toString());
+                  m.put("finishedAt", e.finishedAt().toString());
+                  m.put("status", e.status());
+                  m.put("segments", e.segments());
+                  return m;
+                })
+            .toList());
 
-        IngestActivityTracker.ActiveFile active = activityTracker.getActive();
-        if (active != null) {
-            Map<String, Object> a = new LinkedHashMap<>();
-            a.put("file", active.path());
-            a.put("source", active.source());
-            a.put("trigger", active.trigger());
-            a.put("startedAt", active.startedAt().toString());
-            result.put("active", a);
-        } else {
-            result.put("active", null);
-        }
+    result.put(
+        "fetchLog",
+        activityTracker.getFetchLog().stream()
+            .map(
+                e -> {
+                  Map<String, Object> m = new LinkedHashMap<>();
+                  m.put("source", e.source());
+                  m.put("startedAt", e.startedAt().toString());
+                  m.put("finishedAt", e.finishedAt().toString());
+                  m.put("status", e.status());
+                  return m;
+                })
+            .toList());
 
-        IngestActivityTracker.ActiveFetch activeFetch = activityTracker.getActiveFetch();
-        if (activeFetch != null) {
-            Map<String, Object> f = new LinkedHashMap<>();
-            f.put("source", activeFetch.source());
-            f.put("startedAt", activeFetch.startedAt().toString());
-            result.put("activeFetch", f);
-        } else {
-            result.put("activeFetch", null);
-        }
+    return result;
+  }
 
-        result.put("log", activityTracker.getLog().stream().map(e -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("file", e.path());
-            m.put("source", e.source());
-            m.put("trigger", e.trigger());
-            m.put("startedAt", e.startedAt().toString());
-            m.put("finishedAt", e.finishedAt().toString());
-            m.put("status", e.status());
-            m.put("segments", e.segments());
-            return m;
-        }).toList());
+  /**
+   * Lists sources that have a fetch script, for populating the dashboard's fetch buttons.
+   *
+   * @return sorted list of source names with a {@code {source}.sh} script
+   */
+  @GetMapping(value = "/ingest/fetch-scripts", produces = MediaType.APPLICATION_JSON_VALUE)
+  public List<String> fetchScripts() {
+    return fetchService.availableSources();
+  }
 
-        result.put("fetchLog", activityTracker.getFetchLog().stream().map(e -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("source", e.source());
-            m.put("startedAt", e.startedAt().toString());
-            m.put("finishedAt", e.finishedAt().toString());
-            m.put("status", e.status());
-            return m;
-        }).toList());
-
-        return result;
+  /**
+   * Triggers an asynchronous fetch for a source.
+   *
+   * @param source the source name to fetch
+   * @return 202 Accepted if the fetch was started, or 400 Bad Request if no fetch script exists for
+   *     the source
+   */
+  @PostMapping("/ingest/fetch/{source}")
+  public ResponseEntity<Map<String, Object>> fetch(@PathVariable String source) {
+    if (!fetchService.scriptExists(source)) {
+      return ResponseEntity.badRequest()
+          .body(Map.of("source", source, "error", "no fetch script found for this source"));
     }
+    fetchService.fetchAsync(source);
+    return ResponseEntity.accepted().body(Map.of("source", source, "status", "fetch started"));
+  }
 
-    /**
-     * Lists sources that have a fetch script, for populating the dashboard's fetch buttons.
-     *
-     * @return sorted list of source names with a {@code {source}.sh} script
-     */
-    @GetMapping(value = "/ingest/fetch-scripts", produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<String> fetchScripts() {
-        return fetchService.availableSources();
+  /**
+   * Synchronously walks {@code staging/<source>/} and re-ingests every eligible file, via {@link
+   * StagingDirectoryWatcher#runSource}.
+   *
+   * @param source the source name to re-ingest
+   * @return 200 OK with the number of files processed, or 500 Internal Server Error if the walk
+   *     failed
+   */
+  @PostMapping("/ingest/run/{source}")
+  public ResponseEntity<Map<String, Object>> run(@PathVariable String source) {
+    try {
+      int count = watcher.runSource(source);
+      return ResponseEntity.ok(Map.of("source", source, "filesProcessed", count));
+    } catch (IOException e) {
+      return ResponseEntity.internalServerError()
+          .body(Map.of("source", source, "error", e.getMessage()));
     }
-
-    /**
-     * Triggers an asynchronous fetch for a source.
-     *
-     * @param source the source name to fetch
-     * @return 202 Accepted if the fetch was started, or 400 Bad Request if no fetch script exists
-     *     for the source
-     */
-    @PostMapping("/ingest/fetch/{source}")
-    public ResponseEntity<Map<String, Object>> fetch(@PathVariable String source) {
-        if (!fetchService.scriptExists(source)) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("source", source, "error", "no fetch script found for this source"));
-        }
-        fetchService.fetchAsync(source);
-        return ResponseEntity.accepted().body(Map.of("source", source, "status", "fetch started"));
-    }
-
-    /**
-     * Synchronously walks {@code staging/<source>/} and re-ingests every eligible file, via
-     * {@link StagingDirectoryWatcher#runSource}.
-     *
-     * @param source the source name to re-ingest
-     * @return 200 OK with the number of files processed, or 500 Internal Server Error if the walk
-     *     failed
-     */
-    @PostMapping("/ingest/run/{source}")
-    public ResponseEntity<Map<String, Object>> run(@PathVariable String source) {
-        try {
-            int count = watcher.runSource(source);
-            return ResponseEntity.ok(Map.of("source", source, "filesProcessed", count));
-        } catch (IOException e) {
-            return ResponseEntity.internalServerError()
-                    .body(Map.of("source", source, "error", e.getMessage()));
-        }
-    }
+  }
 }
