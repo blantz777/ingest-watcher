@@ -1,7 +1,9 @@
 #!/bin/bash
 
 ./gradlew bootJar
-#scp -r scripts/* mini3:/Users/brian/ingest/scripts
-#ssh mini3 chmod 755 /Users/brian/ingest/scripts/*.sh /Users/brian/ingest/scripts/feeds/*.sh
-scp build/libs/ingest*.jar mini3:/Users/brian/ingest/lib
+#scp -r scripts/* mini3:~/ingest/scripts
+#ssh mini3 chmod -R 755 ~/ingest/scripts/*.sh 
+scp scripts/crontab.txt mini3:~/ingest/scripts
+ssh mini3 "crontab ~/ingest/scripts/crontab.txt"
+scp build/libs/ingest*SNAPSHOT.jar mini3:~/ingest/lib
 

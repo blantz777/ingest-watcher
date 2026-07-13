@@ -158,10 +158,12 @@ public class IngestStatusController {
   }
 
   /**
-   * Triggers an asynchronous fetch for a source.
+   * Queues an asynchronous fetch for a source. Fetches run one at a time on a shared background
+   * thread, so this may queue behind another source's in-progress fetch rather than starting
+   * immediately.
    *
    * @param source the source name to fetch
-   * @return 202 Accepted if the fetch was started, or 400 Bad Request if no fetch script exists for
+   * @return 202 Accepted if the fetch was queued, or 400 Bad Request if no fetch script exists for
    *     the source
    */
   @PostMapping("/ingest/fetch/{source}")
@@ -171,7 +173,7 @@ public class IngestStatusController {
           .body(Map.of("source", source, "error", "no fetch script found for this source"));
     }
     fetchService.fetchAsync(source);
-    return ResponseEntity.accepted().body(Map.of("source", source, "status", "fetch started"));
+    return ResponseEntity.accepted().body(Map.of("source", source, "status", "fetch queued"));
   }
 
   /**

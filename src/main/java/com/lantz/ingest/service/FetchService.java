@@ -77,20 +77,13 @@ public class FetchService {
   }
 
   /**
-   * Runs fetch-{source}.sh asynchronously. Returns immediately. Progress is visible via
-   * IngestActivityTracker.
+   * Queues fetch-{source}.sh to run asynchronously. Returns immediately. Fetches run one at a time
+   * on a single background thread, so a request made while another source is fetching is queued
+   * rather than dropped. Progress is visible via IngestActivityTracker.
    *
-   * @param source the source name whose script should be run; ignored (with a warning logged) if a
-   *     fetch is already in progress for another source
+   * @param source the source name whose script should be run
    */
   public void fetchAsync(String source) {
-    if (tracker.getActiveFetch() != null) {
-      log.warn(
-          "FetchService: fetch already in progress for '{}', ignoring request for '{}'",
-          tracker.getActiveFetch().source(),
-          source);
-      return;
-    }
     executor.submit(() -> fetch(source));
   }
 
