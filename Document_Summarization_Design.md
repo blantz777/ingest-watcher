@@ -19,7 +19,7 @@ existing segment points. It's purely additive — the current segment path is un
 **Motivating idea:** batch summarization is a background, latency-insensitive workload.
 It should run in isolation from the router's live-serving fleet (M1 Ultra, M2 Max,
 M4 Mini — see `backends.properties` in Ai-router), not compete with it. Since
-`ingest-watcher` already runs unattended on Intel Mini #1 (10.0.1.252), that box is
+`ingest-watcher` already runs unattended on mini3 (10.0.1.248), that box is
 the natural home for this too — no timeout pressure, no shared GPU contention.
 
 ---
@@ -28,7 +28,7 @@ the natural home for this too — no timeout pressure, no shared GPU contention.
 
 ```
 ┌───────────────────────────────────────────────────────────────────┐
-│                    Intel Mini #1  (10.0.1.252)                    │
+│                        mini3  (10.0.1.248)                        │
 │                                                                     │
 │  ┌──────────────┐   ┌───────────────────────────────────────────┐ │
 │  │  Fetch Layer │   │           Ingestion Watcher                │ │
@@ -46,13 +46,13 @@ the natural home for this too — no timeout pressure, no shared GPU contention.
 │                                                            ▼  ▼      │
 │              ┌────────────────────┐              Qdrant  10.0.0.254:6334
 │              │  Ollama (local)     │◀── HTTP ────────────────┘        │
-│              │  qwen2.5:1.5b/3b    │                                  │
+│              │  qwen2.5:3b         │                                  │
 │              │  summarization only │                                  │
 │              └────────────────────┘                                  │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-Ollama on `.252` is **not** registered in Ai-router's `backends.properties` — it is
+Ollama on `.248` is **not** registered in Ai-router's `backends.properties` — it is
 local-only to `ingest-watcher` and never serves live chat traffic. This is the whole
 point: a big HTTrack mirror or wiki dump generating hundreds of summarization calls
 should never contend with the M1 Ultra / M2 Max / M4 Mini boxes serving real requests.
@@ -77,25 +77,25 @@ Start with per-document. Per-segment summarization is a possible future enhancem
 
 ---
 
-## 4. Ollama Setup on 10.0.1.252
+## 4. Ollama Setup on 10.0.1.248
 
 Ollama was previously running on this box and has since been disabled. Re-enable it,
 scoped to summarization only:
 
 ```bash
-# On 10.0.1.252
+# On 10.0.1.248 (mini3)
 ollama serve &
-ollama pull qwen2.5:1.5b   # or qwen2.5:3b if the box handles it acceptably
+ollama pull qwen2.5:3b
 ```
 
 Model choice: summarization is compression, not reasoning — it doesn't need the
-qwen3.6:35b-mlx-class models the router uses for planning/coding. Start with the
-smallest model that produces coherent output; step up only if summaries are too thin.
-Sanity-check response time with a raw call before wiring in the app:
+qwen3.6:35b-mlx-class models the router uses for planning/coding. `qwen2.5:3b` is
+already loaded on mini3 (chosen over `1.5b` for better summary quality). Sanity-check
+response time with a raw call before wiring in the app:
 
 ```bash
 curl http://localhost:11434/api/generate -d '{
-  "model": "qwen2.5:1.5b",
+  "model": "qwen2.5:3b",
   "prompt": "Summarize in 2-3 sentences: <sample document text>",
   "stream": false
 }'
@@ -131,8 +131,8 @@ same shape as the `OllamaChatModel` beans already defined in Ai-router's
 
 ```properties
 summarize.enabled=true
-summarize.ollama.url=http://10.0.1.252:11434
-summarize.ollama.model=qwen2.5:1.5b
+summarize.ollama.url=http://10.0.1.248:11434
+summarize.ollama.model=qwen2.5:3b
 summarize.max-input-chars=8000
 summarize.timeout=120s
 ```
@@ -202,7 +202,7 @@ both future options once this field exists in the data.
 
 ## 7. Rollout Steps
 
-1. Re-enable Ollama on 10.0.1.252; pull `qwen2.5:1.5b`; verify response time with a
+1. Re-enable Ollama on 10.0.1.248 (mini3); pull `qwen2.5:3b`; verify response time with a
    raw `curl` call (§4).
 2. Add `Summarizer` interface, `OllamaChatModel` bean, and properties (§5.1–5.2).
 3. Wire into `IngestionService.ingest()` behind `summarize.enabled=true` (§5.3).
@@ -226,9 +226,9 @@ both future options once this field exists in the data.
 - **Prompt tuning per source category** — a wiki article summary and a news article
   summary probably want different prompts (encyclopedic vs. current-events framing).
   Not needed for v1; revisit if summary quality varies noticeably by source.
-- **Model upgrade path** — if `qwen2.5:1.5b` summaries prove too thin, step up to
-  `3b` before considering routing through Ai-router to a bigger shared model — that
-  path reintroduces the resource-contention problem this design set out to avoid.
+- **Model upgrade path** — if `qwen2.5:3b` summaries prove too thin, consider a
+  larger local model before routing through Ai-router to a bigger shared model —
+  that path reintroduces the resource-contention problem this design set out to avoid.
 - **Retrieval-side use of `type=summary`** — no router changes proposed here. Once
   summary points exist in the collection, a follow-up could add a "coarse routing"
   retriever that searches summaries only, then a second pass over segments within

@@ -50,7 +50,7 @@ repositories {
 
 dependencyManagement {
     imports {
-        mavenBom "dev.langchain4j:langchain4j-bom:1.17.2"
+        mavenBom "dev.langchain4j:langchain4j-bom:1.18.0"
     }
 }
 
