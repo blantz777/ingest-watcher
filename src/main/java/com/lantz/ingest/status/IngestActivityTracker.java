@@ -103,6 +103,7 @@ public class IngestActivityTracker {
    * @param status outcome, e.g. {@code "ok"}, {@code "skipped"}, {@code "empty"}, {@code "error"}
    * @param segments number of text segments upserted to Qdrant; 0 if none were produced
    */
+  @SuppressWarnings("PMD.UseObjectForClearerAPI")
   public void finished(
       String path, String source, String trigger, Instant startedAt, String status, int segments) {
     active.compareAndSet(active.get(), null);

@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * new files, parses and embeds them, and upserts the resulting vectors into Qdrant.
  */
 @SpringBootApplication
+@SuppressWarnings("PMD.UseUtilityClass")
 public class IngestWatcherApplication {
 
   /** Creates the application instance. Spring Boot invokes this via {@link #main}. */

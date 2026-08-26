@@ -150,8 +150,7 @@ public class StagingDirectoryWatcher {
     }
     String name = path.getFileName().toString().toLowerCase();
     if (SKIP_FILENAMES.contains(name)) return false;
-    if (isStructuralPage(name)) return false;
-    return SKIP_EXTENSIONS.stream().noneMatch(name::endsWith);
+    return !isStructuralPage(name) && SKIP_EXTENSIONS.stream().noneMatch(name::endsWith);
   }
 
   /**
@@ -253,6 +252,7 @@ public class StagingDirectoryWatcher {
         return;
       }
       for (WatchEvent<?> event : key.pollEvents()) {
+        if (event.kind() != ENTRY_CREATE && event.kind() != ENTRY_MODIFY) continue;
         Path changed = ((Path) key.watchable()).resolve((Path) event.context());
         if (Files.isRegularFile(changed) && isIngestible(changed)) {
           ingestAndRecord(changed, "watcher");
