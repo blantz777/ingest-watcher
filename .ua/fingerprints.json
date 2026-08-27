@@ -1,0 +1,1858 @@
+{
+  "version": "1.0.0",
+  "gitCommitHash": "d6e88ccb5e5769bb63d77005f87b066c57dcd913",
+  "generatedAt": "2026-08-27T14:28:59.554Z",
+  "files": {
+    "CLAUDE.md": {
+      "filePath": "CLAUDE.md",
+      "contentHash": "e31aa5fb49ca955a03c240428a123af6329fd21becc1de89f03b6322d8639485",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 167,
+      "hasStructuralAnalysis": true
+    },
+    "Document_Ingestion_Pipeline_Design.md": {
+      "filePath": "Document_Ingestion_Pipeline_Design.md",
+      "contentHash": "61278ed76da546801358baed56ece99f864f09dee38832138d42fae495855af8",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 473,
+      "hasStructuralAnalysis": true
+    },
+    "Document_Summarization_Design.md": {
+      "filePath": "Document_Summarization_Design.md",
+      "contentHash": "e81ec4437c1e5c9224cd266a75d31c5edca3cb24e4d135ad538829e3cfedf858",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 236,
+      "hasStructuralAnalysis": true
+    },
+    "README.md": {
+      "filePath": "README.md",
+      "contentHash": "3a97d857ec3b57348ff8b384af6c9d8ebf2edbe513535a5a8b0f09aeafa84711",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 88,
+      "hasStructuralAnalysis": true
+    },
+    "build.gradle": {
+      "filePath": "build.gradle",
+      "contentHash": "9391edae176d5fef99d9d288423a0b901cf5f05c321c42c3e1e19bf25f16bb86",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 85,
+      "hasStructuralAnalysis": false
+    },
+    "deploy.sh": {
+      "filePath": "deploy.sh",
+      "contentHash": "dc3e7e24540c0f1542e13cc0c206ae0cf800a83df5dc30193dd36489b3cdc0e6",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 12,
+      "hasStructuralAnalysis": true
+    },
+    "gradle/wrapper/gradle-wrapper.jar": {
+      "filePath": "gradle/wrapper/gradle-wrapper.jar",
+      "contentHash": "23397ebec7143ce2ef8966e5fd817afc0f7e465d4ff9c9686608d2f72e19427c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 163,
+      "hasStructuralAnalysis": false
+    },
+    "gradle/wrapper/gradle-wrapper.properties": {
+      "filePath": "gradle/wrapper/gradle-wrapper.properties",
+      "contentHash": "9efd7948359a68d9c80aa8d5df1717af1415c440b59d493040d3cfbd13885383",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 8,
+      "hasStructuralAnalysis": false
+    },
+    "gradlew": {
+      "filePath": "gradlew",
+      "contentHash": "fb68debc1b1acf8ec55dc0d5e5495e1dedd0bd6b61f304bee61613eeb2bd9b92",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 249,
+      "hasStructuralAnalysis": false
+    },
+    "gradlew.bat": {
+      "filePath": "gradlew.bat",
+      "contentHash": "9ca26d733ada3a45f27b2151288f54e75c9f95b287d1f82ef942ec5cc2d4f006",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 94,
+      "hasStructuralAnalysis": false
+    },
+    "pmd-ruleset.xml": {
+      "filePath": "pmd-ruleset.xml",
+      "contentHash": "2e059a9bc3491115e3f4414d29c9e585bb754d1df176634944aa370f46ab9498",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 94,
+      "hasStructuralAnalysis": false
+    },
+    "scripts/com.lantz.ingest-watcher.plist": {
+      "filePath": "scripts/com.lantz.ingest-watcher.plist",
+      "contentHash": "0433fac4a55c0a016503e06247ade1f799bea40c40bdd6f03d049c48e38eb7b6",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 24,
+      "hasStructuralAnalysis": false
+    },
+    "scripts/crontab.txt": {
+      "filePath": "scripts/crontab.txt",
+      "contentHash": "f86fb56b6b53cfb3473ade5c7488f2175eb6520b8c0445df31ddad87c73c3b6c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 56,
+      "hasStructuralAnalysis": false
+    },
+    "scripts/feeds/9to5mac.sh": {
+      "filePath": "scripts/feeds/9to5mac.sh",
+      "contentHash": "ae5c408226ef1f872a544fe9378d4798044aefab07f74419542b9c9349c017cf",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/anthropic-doc.sh": {
+      "filePath": "scripts/feeds/anthropic-doc.sh",
+      "contentHash": "f685a777065d10ae92b4fef72561e4620e63305a19a95533303466ecf088c8f3",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/appleinsider.sh": {
+      "filePath": "scripts/feeds/appleinsider.sh",
+      "contentHash": "7ad1a2c25ef82079950b9f58e1ef0898d966623c00a3480ba1ac0ac26e77841d",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/arrowverse.sh": {
+      "filePath": "scripts/feeds/arrowverse.sh",
+      "contentHash": "27ea528e122627e50343966cad1a01d5da3550c2705d26a468f26806affc7440",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 4,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/arstechnica.sh": {
+      "filePath": "scripts/feeds/arstechnica.sh",
+      "contentHash": "098b4e3fc80ec08992c326e937611c327687f5a32a0dbd638050e76ccd99edb9",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/baeldung.sh": {
+      "filePath": "scripts/feeds/baeldung.sh",
+      "contentHash": "ee55d2df1bb43e38dccc5d35167d48fe4997b36e17b3ed81d482d3a843a89ef2",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/bbc.sh": {
+      "filePath": "scripts/feeds/bbc.sh",
+      "contentHash": "1b5031576bb2b533a513d85dd5953795be1beee67e721763e513becce9e63cc2",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/deadline.sh": {
+      "filePath": "scripts/feeds/deadline.sh",
+      "contentHash": "a8214dfaa3e945c1beb5a13e11d0f71d68915a4d889d7fce27ae6818301a9a5e",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/foxnews-entertainment.sh": {
+      "filePath": "scripts/feeds/foxnews-entertainment.sh",
+      "contentHash": "3eeab02a586c0caa8ee0b265dba4fdfd135e4aa6cb61c627f630c4059eecad16",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/foxnews-politics.sh": {
+      "filePath": "scripts/feeds/foxnews-politics.sh",
+      "contentHash": "0cded143d1dec25988f4fef619a479526c305b372df52ff2bedb1a78c443e46a",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/foxnews-tech.sh": {
+      "filePath": "scripts/feeds/foxnews-tech.sh",
+      "contentHash": "2d6b75282f40da4ae2516c74e7124aecd5cccfba501c45f5c56ed699cdeb2191",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/foxnews.sh": {
+      "filePath": "scripts/feeds/foxnews.sh",
+      "contentHash": "bb91e475b97a6f36a9dc51657b693564bc434a98896e71b4ad3c9e0825dbc5b6",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/hackernews.sh": {
+      "filePath": "scripts/feeds/hackernews.sh",
+      "contentHash": "46c265e9e1e7b4bd9fef53a60a0749a68f6964a854a20baefb35d5e406919952",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/infoq-ai.sh": {
+      "filePath": "scripts/feeds/infoq-ai.sh",
+      "contentHash": "40e6336593cae64ffb15d823eb220354ff5968ceaee2cbf151eb4c18712018b8",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/langchain4j-docs.sh": {
+      "filePath": "scripts/feeds/langchain4j-docs.sh",
+      "contentHash": "a7ea6ab20c4e54a4a4fd4fce6a4d457f0192f1ee2e2bb634d06e26592eaef99c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/macrumors.sh": {
+      "filePath": "scripts/feeds/macrumors.sh",
+      "contentHash": "a71a717d1a0c98dd00911d870f31e09ecd50e757c5386a17bb0ddb4699135ff8",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/marvel-database.sh": {
+      "filePath": "scripts/feeds/marvel-database.sh",
+      "contentHash": "7aa38f6550565bd7f687fc08b4de22138adbec59de772c9e9459141cc59a679e",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 4,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/memory-alpha.sh": {
+      "filePath": "scripts/feeds/memory-alpha.sh",
+      "contentHash": "e2e5ac63cbde4ebf94de1dde2d6b0189a8359516bc043a403c1dbe25144d303c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/npr.sh": {
+      "filePath": "scripts/feeds/npr.sh",
+      "contentHash": "6dc5895f23ad3953f32cb84f9b595082daf80046faade7b008014c2812a36609",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/ollama-blog.sh": {
+      "filePath": "scripts/feeds/ollama-blog.sh",
+      "contentHash": "d73fd903cc6e715ee599befee89530718f8913e460a7ff0c76d98ae30b11cf07",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/qdrant-doc.sh": {
+      "filePath": "scripts/feeds/qdrant-doc.sh",
+      "contentHash": "8e3b4a0e569b830e2605ed0d046da0485856f959cefa9bce2b61d98a9a38ed43",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/simonwillison.sh": {
+      "filePath": "scripts/feeds/simonwillison.sh",
+      "contentHash": "b64165c48faf4ef6627238ce01454b6832629cdb6290f4a02109d1f3000513ab",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/spring-ai-docs.sh": {
+      "filePath": "scripts/feeds/spring-ai-docs.sh",
+      "contentHash": "875c67e1e0a61b14e1a80ea46b111151654c9e7bec91c7dce9d1d0483e16fabd",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/spring-docs.sh": {
+      "filePath": "scripts/feeds/spring-docs.sh",
+      "contentHash": "7caae521feaabf38ac700da3cebc342bf789347239825444f694891aebbba052",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/theverge-ai.sh": {
+      "filePath": "scripts/feeds/theverge-ai.sh",
+      "contentHash": "e6e79ceb5a3d2ae19e883e24ef4a64c3dbd2487c442a044766aabff3a78fc9b0",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/thr.sh": {
+      "filePath": "scripts/feeds/thr.sh",
+      "contentHash": "34f9b0bb7c7eaef2efb343d63bc88823b08f734b741b855825d6181aba60a791",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/variety.sh": {
+      "filePath": "scripts/feeds/variety.sh",
+      "contentHash": "a9ca7e997cffda15db08d30f57aa4b556d29eb804232d0ff6714a4a86849a91f",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/wookieepedia.sh": {
+      "filePath": "scripts/feeds/wookieepedia.sh",
+      "contentHash": "8880c74ea89ba9a2317013df81df79a752138a69eedc2e988c248b313bdec5ca",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/fetch-httrack.sh": {
+      "filePath": "scripts/fetch-httrack.sh",
+      "contentHash": "e9c3a3d8ccc50133d2048bceca43dcaacd0b6e7c629d04dca609b70f217a3bd1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 9,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/fetch-imdb.sh": {
+      "filePath": "scripts/fetch-imdb.sh",
+      "contentHash": "6668b5c88f1c87394899c9944b4a468f8bc1d3a4c9da348990c5e57d2a76ad62",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 5,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/fetch-rss.sh": {
+      "filePath": "scripts/fetch-rss.sh",
+      "contentHash": "24fb9e1f2e690923c8bd3a5cedb137ee419b4f60fb510e5b37258acee53f1365",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 11,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/run.sh": {
+      "filePath": "scripts/run.sh",
+      "contentHash": "6a61a24e4c2514ed2d299475068ee8d3c459e04308f83898f3a5b2710e3faac7",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 5,
+      "hasStructuralAnalysis": true
+    },
+    "settings.gradle": {
+      "filePath": "settings.gradle",
+      "contentHash": "a410da521461eb83cd3b85f71b9bd16038697ff81c4a769292d921f8bde3ea3b",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 2,
+      "hasStructuralAnalysis": false
+    },
+    "src/main/java/com/lantz/ingest/IngestWatcherApplication.java": {
+      "filePath": "src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "contentHash": "936a06b86bf021830a2849a0f845b6d36a4497896b476b109c84e3e21f0befe5",
+      "functions": [
+        {
+          "name": "IngestWatcherApplication",
+          "params": [],
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "main",
+          "params": [
+            "args"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 3
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestWatcherApplication",
+          "methods": [
+            "IngestWatcherApplication",
+            "main"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 16
+        }
+      ],
+      "imports": [
+        {
+          "source": "org.springframework.boot.SpringApplication",
+          "specifiers": [
+            "SpringApplication"
+          ]
+        },
+        {
+          "source": "org.springframework.boot.autoconfigure.SpringBootApplication",
+          "specifiers": [
+            "SpringBootApplication"
+          ]
+        }
+      ],
+      "exports": [
+        "IngestWatcherApplication",
+        "main",
+        "IngestWatcherApplication"
+      ],
+      "totalLines": 26,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/hash/ChangeDetector.java": {
+      "filePath": "src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "contentHash": "b644cd41db0b7fa3afe50d180c64f085e7672985cb362dd56f49b9f35c378104",
+      "functions": [
+        {
+          "name": "ChangeDetector",
+          "params": [],
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "hasChanged",
+          "params": [
+            "file"
+          ],
+          "returnType": "boolean",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "sha256",
+          "params": [
+            "file"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 9
+        }
+      ],
+      "classes": [
+        {
+          "name": "ChangeDetector",
+          "methods": [
+            "ChangeDetector",
+            "hasChanged",
+            "sha256"
+          ],
+          "properties": [
+            "log"
+          ],
+          "exported": true,
+          "lineCount": 43
+        }
+      ],
+      "imports": [
+        {
+          "source": "java.io.IOException",
+          "specifiers": [
+            "IOException"
+          ]
+        },
+        {
+          "source": "java.io.InputStream",
+          "specifiers": [
+            "InputStream"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.security.MessageDigest",
+          "specifiers": [
+            "MessageDigest"
+          ]
+        },
+        {
+          "source": "java.security.NoSuchAlgorithmException",
+          "specifiers": [
+            "NoSuchAlgorithmException"
+          ]
+        },
+        {
+          "source": "java.util.HexFormat",
+          "specifiers": [
+            "HexFormat"
+          ]
+        },
+        {
+          "source": "org.slf4j.Logger",
+          "specifiers": [
+            "Logger"
+          ]
+        },
+        {
+          "source": "org.slf4j.LoggerFactory",
+          "specifiers": [
+            "LoggerFactory"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Component",
+          "specifiers": [
+            "Component"
+          ]
+        }
+      ],
+      "exports": [
+        "ChangeDetector",
+        "hasChanged",
+        "ChangeDetector"
+      ],
+      "totalLines": 61,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/parser/DocumentParser.java": {
+      "filePath": "src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "contentHash": "3a85ce4add980301e4beb63fde0877dda06592e343d4b2fcc0587229dceb19f0",
+      "functions": [
+        {
+          "name": "DocumentParser",
+          "params": [],
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "streamingReader",
+          "params": [
+            "file"
+          ],
+          "returnType": "Reader",
+          "exported": true,
+          "lineCount": 6
+        }
+      ],
+      "classes": [
+        {
+          "name": "DocumentParser",
+          "methods": [
+            "DocumentParser",
+            "streamingReader"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 25
+        }
+      ],
+      "imports": [
+        {
+          "source": "java.io.Reader",
+          "specifiers": [
+            "Reader"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "org.apache.tika.metadata.Metadata",
+          "specifiers": [
+            "Metadata"
+          ]
+        },
+        {
+          "source": "org.apache.tika.metadata.TikaCoreProperties",
+          "specifiers": [
+            "TikaCoreProperties"
+          ]
+        },
+        {
+          "source": "org.apache.tika.parser.AutoDetectParser",
+          "specifiers": [
+            "AutoDetectParser"
+          ]
+        },
+        {
+          "source": "org.apache.tika.parser.ParseContext",
+          "specifiers": [
+            "ParseContext"
+          ]
+        },
+        {
+          "source": "org.apache.tika.parser.ParsingReader",
+          "specifiers": [
+            "ParsingReader"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Component",
+          "specifiers": [
+            "Component"
+          ]
+        }
+      ],
+      "exports": [
+        "DocumentParser",
+        "streamingReader",
+        "DocumentParser"
+      ],
+      "totalLines": 42,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/service/FetchService.java": {
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "contentHash": "5ca2f68b502459d4bf112f0e2985e372be3710e8ccee6cfc9864c715a1078468",
+      "functions": [
+        {
+          "name": "FetchService",
+          "params": [
+            "scriptDir",
+            "tracker"
+          ],
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "scriptExists",
+          "params": [
+            "source"
+          ],
+          "returnType": "boolean",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "availableSources",
+          "params": [],
+          "returnType": "java.util.List<String>",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "fetchAsync",
+          "params": [
+            "source"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "fetch",
+          "params": [
+            "source"
+          ],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 35
+        }
+      ],
+      "classes": [
+        {
+          "name": "FetchService",
+          "methods": [
+            "FetchService",
+            "scriptExists",
+            "availableSources",
+            "fetchAsync",
+            "fetch"
+          ],
+          "properties": [
+            "log",
+            "scriptDir",
+            "tracker",
+            "executor"
+          ],
+          "exported": true,
+          "lineCount": 106
+        }
+      ],
+      "imports": [
+        {
+          "source": "com.lantz.ingest.status.IngestActivityTracker",
+          "specifiers": [
+            "IngestActivityTracker"
+          ]
+        },
+        {
+          "source": "java.io.BufferedReader",
+          "specifiers": [
+            "BufferedReader"
+          ]
+        },
+        {
+          "source": "java.io.InputStreamReader",
+          "specifiers": [
+            "InputStreamReader"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.time.Instant",
+          "specifiers": [
+            "Instant"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.ExecutorService",
+          "specifiers": [
+            "ExecutorService"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.Executors",
+          "specifiers": [
+            "Executors"
+          ]
+        },
+        {
+          "source": "org.slf4j.Logger",
+          "specifiers": [
+            "Logger"
+          ]
+        },
+        {
+          "source": "org.slf4j.LoggerFactory",
+          "specifiers": [
+            "LoggerFactory"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Value",
+          "specifiers": [
+            "Value"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Service",
+          "specifiers": [
+            "Service"
+          ]
+        }
+      ],
+      "exports": [
+        "FetchService",
+        "scriptExists",
+        "availableSources",
+        "fetchAsync",
+        "FetchService"
+      ],
+      "totalLines": 126,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/service/IngestionService.java": {
+      "filePath": "src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "contentHash": "905280a4bf05ec2411d094dd0fae2471346efdf1d0d05b3a1c33bde6ab84579f",
+      "functions": [
+        {
+          "name": "IngestionService",
+          "params": [
+            "parser",
+            "changeDetector",
+            "tracker",
+            "meterRegistry",
+            "host",
+            "port",
+            "collection",
+            "apiKey"
+          ],
+          "exported": true,
+          "lineCount": 28
+        },
+        {
+          "name": "ingest",
+          "params": [
+            "file"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "ingest",
+          "params": [
+            "file",
+            "trigger"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 62
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestionService",
+          "methods": [
+            "IngestionService",
+            "ingest",
+            "ingest"
+          ],
+          "properties": [
+            "log",
+            "parser",
+            "changeDetector",
+            "tracker",
+            "embeddingModel",
+            "store",
+            "splitter",
+            "filesIngested",
+            "filesSkipped",
+            "segmentsUpserted",
+            "ingestErrors",
+            "embeddingTimer",
+            "CHUNK_SIZE",
+            "MIN_TEXT_LENGTH"
+          ],
+          "exported": true,
+          "lineCount": 143
+        }
+      ],
+      "imports": [
+        {
+          "source": "com.lantz.ingest.hash.ChangeDetector",
+          "specifiers": [
+            "ChangeDetector"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.parser.DocumentParser",
+          "specifiers": [
+            "DocumentParser"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.status.IngestActivityTracker",
+          "specifiers": [
+            "IngestActivityTracker"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.document.Document",
+          "specifiers": [
+            "Document"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.document.DocumentSplitter",
+          "specifiers": [
+            "DocumentSplitter"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.document.Metadata",
+          "specifiers": [
+            "Metadata"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.document.splitter.DocumentSplitters",
+          "specifiers": [
+            "DocumentSplitters"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.embedding.Embedding",
+          "specifiers": [
+            "Embedding"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.segment.TextSegment",
+          "specifiers": [
+            "TextSegment"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.model.embedding.EmbeddingModel",
+          "specifiers": [
+            "EmbeddingModel"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel",
+          "specifiers": [
+            "AllMiniLmL6V2EmbeddingModel"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.store.embedding.EmbeddingStore",
+          "specifiers": [
+            "EmbeddingStore"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore",
+          "specifiers": [
+            "QdrantEmbeddingStore"
+          ]
+        },
+        {
+          "source": "io.micrometer.core.instrument.Counter",
+          "specifiers": [
+            "Counter"
+          ]
+        },
+        {
+          "source": "io.micrometer.core.instrument.MeterRegistry",
+          "specifiers": [
+            "MeterRegistry"
+          ]
+        },
+        {
+          "source": "io.micrometer.core.instrument.Timer",
+          "specifiers": [
+            "Timer"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.QdrantClient",
+          "specifiers": [
+            "QdrantClient"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.QdrantGrpcClient",
+          "specifiers": [
+            "QdrantGrpcClient"
+          ]
+        },
+        {
+          "source": "java.io.Reader",
+          "specifiers": [
+            "Reader"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.time.Instant",
+          "specifiers": [
+            "Instant"
+          ]
+        },
+        {
+          "source": "java.util.List",
+          "specifiers": [
+            "List"
+          ]
+        },
+        {
+          "source": "org.slf4j.Logger",
+          "specifiers": [
+            "Logger"
+          ]
+        },
+        {
+          "source": "org.slf4j.LoggerFactory",
+          "specifiers": [
+            "LoggerFactory"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Value",
+          "specifiers": [
+            "Value"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Service",
+          "specifiers": [
+            "Service"
+          ]
+        }
+      ],
+      "exports": [
+        "IngestionService",
+        "ingest",
+        "ingest",
+        "IngestionService"
+      ],
+      "totalLines": 179,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java": {
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "contentHash": "326d06b2fde2d59db70b1bd9ed98eea90164d5d2d43a36132bc365f4ff80a69f",
+      "functions": [
+        {
+          "name": "IngestActivityTracker",
+          "params": [],
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "started",
+          "params": [
+            "path",
+            "source",
+            "trigger"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "finished",
+          "params": [
+            "path",
+            "source",
+            "trigger",
+            "startedAt",
+            "status",
+            "segments"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "fetchStarted",
+          "params": [
+            "source"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "fetchFinished",
+          "params": [
+            "source",
+            "startedAt",
+            "status"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "getActive",
+          "params": [],
+          "returnType": "ActiveFile",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "getActiveFetch",
+          "params": [],
+          "returnType": "ActiveFetch",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "getLog",
+          "params": [],
+          "returnType": "List<LogEntry>",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "getFetchLog",
+          "params": [],
+          "returnType": "List<FetchLogEntry>",
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestActivityTracker",
+          "methods": [
+            "IngestActivityTracker",
+            "started",
+            "finished",
+            "fetchStarted",
+            "fetchFinished",
+            "getActive",
+            "getActiveFetch",
+            "getLog",
+            "getFetchLog"
+          ],
+          "properties": [
+            "MAX_LOG",
+            "active",
+            "log",
+            "activeFetch",
+            "fetchLog"
+          ],
+          "exported": true,
+          "lineCount": 171
+        }
+      ],
+      "imports": [
+        {
+          "source": "java.time.Instant",
+          "specifiers": [
+            "Instant"
+          ]
+        },
+        {
+          "source": "java.util.ArrayDeque",
+          "specifiers": [
+            "ArrayDeque"
+          ]
+        },
+        {
+          "source": "java.util.ArrayList",
+          "specifiers": [
+            "ArrayList"
+          ]
+        },
+        {
+          "source": "java.util.Deque",
+          "specifiers": [
+            "Deque"
+          ]
+        },
+        {
+          "source": "java.util.List",
+          "specifiers": [
+            "List"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.atomic.AtomicReference",
+          "specifiers": [
+            "AtomicReference"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Component",
+          "specifiers": [
+            "Component"
+          ]
+        }
+      ],
+      "exports": [
+        "IngestActivityTracker",
+        "started",
+        "finished",
+        "fetchStarted",
+        "fetchFinished",
+        "getActive",
+        "getActiveFetch",
+        "getLog",
+        "getFetchLog",
+        "IngestActivityTracker"
+      ],
+      "totalLines": 186,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/status/IngestStatusController.java": {
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "contentHash": "9c0043a711e0162cedf3e814642a6b9aeaec1f0c870aa9289f099f4e900f7b86",
+      "functions": [
+        {
+          "name": "IngestStatusController",
+          "params": [
+            "statusDir",
+            "watcher",
+            "activityTracker",
+            "fetchService"
+          ],
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "status",
+          "params": [],
+          "returnType": "Map<String, String>",
+          "exported": true,
+          "lineCount": 23
+        },
+        {
+          "name": "activity",
+          "params": [],
+          "returnType": "Map<String, Object>",
+          "exported": true,
+          "lineCount": 59
+        },
+        {
+          "name": "fetchScripts",
+          "params": [],
+          "returnType": "List<String>",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "fetch",
+          "params": [
+            "source"
+          ],
+          "returnType": "ResponseEntity<Map<String, Object>>",
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "run",
+          "params": [
+            "source"
+          ],
+          "returnType": "ResponseEntity<Map<String, Object>>",
+          "exported": true,
+          "lineCount": 10
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestStatusController",
+          "methods": [
+            "IngestStatusController",
+            "status",
+            "activity",
+            "fetchScripts",
+            "fetch",
+            "run"
+          ],
+          "properties": [
+            "statusDir",
+            "watcher",
+            "activityTracker",
+            "fetchService"
+          ],
+          "exported": true,
+          "lineCount": 173
+        }
+      ],
+      "imports": [
+        {
+          "source": "com.lantz.ingest.service.FetchService",
+          "specifiers": [
+            "FetchService"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.watcher.StagingDirectoryWatcher",
+          "specifiers": [
+            "StagingDirectoryWatcher"
+          ]
+        },
+        {
+          "source": "java.io.IOException",
+          "specifiers": [
+            "IOException"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.util.LinkedHashMap",
+          "specifiers": [
+            "LinkedHashMap"
+          ]
+        },
+        {
+          "source": "java.util.List",
+          "specifiers": [
+            "List"
+          ]
+        },
+        {
+          "source": "java.util.Map",
+          "specifiers": [
+            "Map"
+          ]
+        },
+        {
+          "source": "java.util.TreeMap",
+          "specifiers": [
+            "TreeMap"
+          ]
+        },
+        {
+          "source": "java.util.stream.Stream",
+          "specifiers": [
+            "Stream"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Value",
+          "specifiers": [
+            "Value"
+          ]
+        },
+        {
+          "source": "org.springframework.http.MediaType",
+          "specifiers": [
+            "MediaType"
+          ]
+        },
+        {
+          "source": "org.springframework.http.ResponseEntity",
+          "specifiers": [
+            "ResponseEntity"
+          ]
+        },
+        {
+          "source": "org.springframework.web.bind.annotation.GetMapping",
+          "specifiers": [
+            "GetMapping"
+          ]
+        },
+        {
+          "source": "org.springframework.web.bind.annotation.PathVariable",
+          "specifiers": [
+            "PathVariable"
+          ]
+        },
+        {
+          "source": "org.springframework.web.bind.annotation.PostMapping",
+          "specifiers": [
+            "PostMapping"
+          ]
+        },
+        {
+          "source": "org.springframework.web.bind.annotation.RestController",
+          "specifiers": [
+            "RestController"
+          ]
+        }
+      ],
+      "exports": [
+        "IngestStatusController",
+        "status",
+        "activity",
+        "fetchScripts",
+        "fetch",
+        "run",
+        "IngestStatusController"
+      ],
+      "totalLines": 198,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/status/IngestStatusService.java": {
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "contentHash": "76207cf9c6ab1c67b1d6a4a6e80902a182372d115d7ecb60a46c688c4cd8a10b",
+      "functions": [
+        {
+          "name": "IngestStatusService",
+          "params": [
+            "statusDir"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "init",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "recordRun",
+          "params": [
+            "source"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 13
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestStatusService",
+          "methods": [
+            "IngestStatusService",
+            "init",
+            "recordRun"
+          ],
+          "properties": [
+            "log",
+            "statusDir"
+          ],
+          "exported": true,
+          "lineCount": 47
+        }
+      ],
+      "imports": [
+        {
+          "source": "jakarta.annotation.PostConstruct",
+          "specifiers": [
+            "PostConstruct"
+          ]
+        },
+        {
+          "source": "java.io.IOException",
+          "specifiers": [
+            "IOException"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.nio.file.StandardOpenOption",
+          "specifiers": [
+            "StandardOpenOption"
+          ]
+        },
+        {
+          "source": "java.time.Instant",
+          "specifiers": [
+            "Instant"
+          ]
+        },
+        {
+          "source": "org.slf4j.Logger",
+          "specifiers": [
+            "Logger"
+          ]
+        },
+        {
+          "source": "org.slf4j.LoggerFactory",
+          "specifiers": [
+            "LoggerFactory"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Value",
+          "specifiers": [
+            "Value"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Service",
+          "specifiers": [
+            "Service"
+          ]
+        }
+      ],
+      "exports": [
+        "IngestStatusService",
+        "init",
+        "recordRun",
+        "IngestStatusService"
+      ],
+      "totalLines": 65,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java": {
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "contentHash": "4ce2f847bb01e38c6e380c85f42624bd18197a208e944930ffc01af31a31b140",
+      "functions": [
+        {
+          "name": "StagingDirectoryWatcher",
+          "params": [
+            "ingestionService",
+            "statusService",
+            "stagingDir",
+            "excludedDirs"
+          ],
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "start",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 33
+        },
+        {
+          "name": "isStructuralPage",
+          "params": [
+            "name"
+          ],
+          "returnType": "boolean",
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "isIngestible",
+          "params": [
+            "path"
+          ],
+          "returnType": "boolean",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "runSource",
+          "params": [
+            "source"
+          ],
+          "returnType": "int",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "sourceName",
+          "params": [
+            "file"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "ingestAndRecord",
+          "params": [
+            "file",
+            "trigger"
+          ],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "initialScan",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 30
+        },
+        {
+          "name": "pollLoop",
+          "params": [
+            "watcher"
+          ],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 21
+        }
+      ],
+      "classes": [
+        {
+          "name": "StagingDirectoryWatcher",
+          "methods": [
+            "StagingDirectoryWatcher",
+            "start",
+            "isStructuralPage",
+            "isIngestible",
+            "runSource",
+            "sourceName",
+            "ingestAndRecord",
+            "initialScan",
+            "pollLoop"
+          ],
+          "properties": [
+            "log",
+            "ingestionService",
+            "statusService",
+            "stagingDir",
+            "excludedDirs",
+            "SKIP_EXTENSIONS",
+            "SKIP_DIRS",
+            "SKIP_FILENAMES",
+            "SKIP_FILENAME_PREFIXES"
+          ],
+          "exported": true,
+          "lineCount": 233
+        }
+      ],
+      "imports": [
+        {
+          "source": "java.nio.file.StandardWatchEventKinds.ENTRY_CREATE",
+          "specifiers": [
+            "ENTRY_CREATE"
+          ]
+        },
+        {
+          "source": "java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY",
+          "specifiers": [
+            "ENTRY_MODIFY"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.service.IngestionService",
+          "specifiers": [
+            "IngestionService"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.status.IngestStatusService",
+          "specifiers": [
+            "IngestStatusService"
+          ]
+        },
+        {
+          "source": "jakarta.annotation.PostConstruct",
+          "specifiers": [
+            "PostConstruct"
+          ]
+        },
+        {
+          "source": "java.io.IOException",
+          "specifiers": [
+            "IOException"
+          ]
+        },
+        {
+          "source": "java.nio.file.FileSystems",
+          "specifiers": [
+            "FileSystems"
+          ]
+        },
+        {
+          "source": "java.nio.file.FileVisitResult",
+          "specifiers": [
+            "FileVisitResult"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.nio.file.SimpleFileVisitor",
+          "specifiers": [
+            "SimpleFileVisitor"
+          ]
+        },
+        {
+          "source": "java.nio.file.WatchEvent",
+          "specifiers": [
+            "WatchEvent"
+          ]
+        },
+        {
+          "source": "java.nio.file.WatchKey",
+          "specifiers": [
+            "WatchKey"
+          ]
+        },
+        {
+          "source": "java.nio.file.WatchService",
+          "specifiers": [
+            "WatchService"
+          ]
+        },
+        {
+          "source": "java.nio.file.attribute.BasicFileAttributes",
+          "specifiers": [
+            "BasicFileAttributes"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.atomic.AtomicInteger",
+          "specifiers": [
+            "AtomicInteger"
+          ]
+        },
+        {
+          "source": "org.slf4j.Logger",
+          "specifiers": [
+            "Logger"
+          ]
+        },
+        {
+          "source": "org.slf4j.LoggerFactory",
+          "specifiers": [
+            "LoggerFactory"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Value",
+          "specifiers": [
+            "Value"
+          ]
+        },
+        {
+          "source": "org.springframework.stereotype.Component",
+          "specifiers": [
+            "Component"
+          ]
+        }
+      ],
+      "exports": [
+        "StagingDirectoryWatcher",
+        "start",
+        "runSource",
+        "StagingDirectoryWatcher"
+      ],
+      "totalLines": 265,
+      "hasStructuralAnalysis": true
+    },
+    "src/main/resources/application.properties": {
+      "filePath": "src/main/resources/application.properties",
+      "contentHash": "a8836b7ead690885b82397e76bc39d6e8a9f00228fe1a46b209e8bde3ee99a0d",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 22,
+      "hasStructuralAnalysis": false
+    },
+    "src/main/resources/static/index.html": {
+      "filePath": "src/main/resources/static/index.html",
+      "contentHash": "a3bd5dbaa1705875698bcf96bcc0ffb76fb044c3a9775e1c409e2bbebdcd3cff",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 444,
+      "hasStructuralAnalysis": false
+    }
+  }
+}

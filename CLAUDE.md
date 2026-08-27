@@ -21,7 +21,7 @@ ssh brian@10.0.1.252 'chmod +x ~/ingest/scripts/feeds/*.sh && ~/ingest/scripts/r
 
 Deploy base scripts when changed:
 ```bash
-scp scripts/fetch-rss.sh scripts/fetch-httrack.sh scripts/fetch-imdb.sh brian@10.0.1.252:~/ingest/scripts/
+scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.252:~/ingest/scripts/
 ```
 
 ## Server layout
@@ -33,7 +33,6 @@ scp scripts/fetch-rss.sh scripts/fetch-httrack.sh scripts/fetch-imdb.sh brian@10
 │   ├── run.sh                  launch script
 │   ├── fetch-rss.sh            base RSS fetcher (curl → staging)
 │   ├── fetch-httrack.sh        base HTTrack mirror wrapper
-│   ├── fetch-imdb.sh           base IMDB dataset downloader
 │   └── feeds/                  per-feed trigger scripts (one per source)
 │       ├── npr.sh
 │       ├── bbc.sh
@@ -65,7 +64,7 @@ crontab ~/ingest/scripts/crontab.txt
 
 Cadence groups: most feeds run every 4h or daily; 6 doc-mirror sources (`spring-docs`,
 `langchain4j-docs`, `baeldung`, `anthropic-doc`, `qdrant-doc`, `spring-ai-docs`) run weekly
-(Sunday); 5 sources (`memory-alpha`, `wookieepedia`, `arrowverse`, `marvel-database`, `imdb`) run
+(Sunday); 4 sources (`memory-alpha`, `wookieepedia`, `arrowverse`, `marvel-database`) run
 monthly (1st). The dashboard (`static/index.html`, `STALE_HOURS` map) flags a source stale based
 on its own cadence, not a flat threshold — a weekly doc mirror isn't "stale" just because it's a
 few days old. Adding a new feed at a non-default cadence (not every-4h or daily) means adding it

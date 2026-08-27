@@ -1,0 +1,2648 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "ingest-watcher",
+    "languages": [
+      "java",
+      "gradle",
+      "html",
+      "markdown",
+      "properties",
+      "shell",
+      "xml",
+      "batch",
+      "jar",
+      "txt"
+    ],
+    "frameworks": [
+      "Spring Boot"
+    ],
+    "description": "A Spring Boot service that monitors staging directories for new content, parses documents with Apache Tika, generates embeddings with AllMiniLM-L6-v2, and stores them in Qdrant for RAG retrieval.",
+    "analyzedAt": "2026-08-27T14:28:08Z",
+    "gitCommitHash": "d6e88ccb5e5769bb63d77005f87b066c57dcd913"
+  },
+  "nodes": [
+    {
+      "id": "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "type": "file",
+      "name": "ChangeDetector.java",
+      "filePath": "src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "summary": "Detects whether a staged file has changed since its last ingestion by comparing a freshly computed SHA-256 hash against a `.sha256` sidecar file, rewriting the sidecar as a side effect so unmodified files are skipped on subsequent runs.",
+      "tags": [
+        "utility",
+        "hashing",
+        "change-detection",
+        "component"
+      ],
+      "complexity": "simple",
+      "languageNotes": "Treats hashing failures as 'changed' (fail-open) so a file is never silently skipped due to an I/O or algorithm error."
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:ChangeDetector",
+      "type": "class",
+      "name": "ChangeDetector",
+      "filePath": "src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "lineRange": [
+        18,
+        60
+      ],
+      "summary": "Spring `@Component` that computes and compares SHA-256 sidecar hashes to decide whether a staged file needs re-ingestion.",
+      "tags": [
+        "component",
+        "hashing",
+        "stateless-service"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:hasChanged",
+      "type": "function",
+      "name": "hasChanged",
+      "filePath": "src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "lineRange": [
+        36,
+        49
+      ],
+      "summary": "Computes the current SHA-256 hash of a file, compares it to the recorded sidecar hash, updates the sidecar, and returns whether the content changed (or should be treated as changed due to a hashing failure).",
+      "tags": [
+        "hashing",
+        "validation",
+        "side-effect"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:sha256",
+      "type": "function",
+      "name": "sha256",
+      "filePath": "src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "lineRange": [
+        51,
+        59
+      ],
+      "summary": "Streams a file's bytes through a SHA-256 `MessageDigest` in 64KB chunks and returns the resulting hash as a lowercase hex string.",
+      "tags": [
+        "hashing",
+        "utility",
+        "io"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "type": "file",
+      "name": "DocumentParser.java",
+      "filePath": "src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "summary": "Wraps Apache Tika's AutoDetectParser to provide a streaming plain-text Reader over staged documents, auto-detecting file type from content rather than extension.",
+      "tags": [
+        "parsing",
+        "tika",
+        "component",
+        "streaming"
+      ],
+      "complexity": "simple",
+      "languageNotes": "Uses Tika's ParsingReader to expose extraction as an incremental Reader, avoiding loading large files fully into memory."
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/parser/DocumentParser.java:DocumentParser",
+      "type": "class",
+      "name": "DocumentParser",
+      "filePath": "src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "lineRange": [
+        17,
+        41
+      ],
+      "summary": "Spring `@Component` that produces a streaming text Reader for a staged file using Tika's AutoDetectParser.",
+      "tags": [
+        "component",
+        "parsing",
+        "stateless-service"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/parser/DocumentParser.java:streamingReader",
+      "type": "function",
+      "name": "streamingReader",
+      "filePath": "src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "lineRange": [
+        35,
+        40
+      ],
+      "summary": "Opens a streaming Reader over the extracted plain-text content of a staged file, wiring the file name into Tika metadata for content-type detection.",
+      "tags": [
+        "parsing",
+        "tika",
+        "streaming"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "type": "file",
+      "name": "IngestionService.java",
+      "filePath": "src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "summary": "Core ingestion pipeline: extracts text from a staged document via DocumentParser, skips unchanged files via ChangeDetector, splits text into chunks, embeds each chunk with AllMiniLM-L6-v2, and upserts vectors into Qdrant while reporting progress to IngestActivityTracker and recording Micrometer metrics.",
+      "tags": [
+        "service",
+        "embedding",
+        "vector-store",
+        "rag",
+        "orchestration"
+      ],
+      "complexity": "complex",
+      "languageNotes": "Streams the document in large (1MB) character chunks with a 256-char overlap carried into the next chunk, so recursive splitting near chunk boundaries doesn't lose context; embedding calls are wrapped in a Micrometer Timer via `recordCallable`."
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "type": "class",
+      "name": "IngestionService",
+      "filePath": "src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "lineRange": [
+        36,
+        178
+      ],
+      "summary": "Spring `@Service` that wires together the document parser, change detector, LangChain4j AllMiniLM-L6-v2 embedding model, Qdrant embedding store, and activity tracker to implement the ingest-and-upsert workflow, exposing `ingest(Path)` and `ingest(Path, String)` entry points.",
+      "tags": [
+        "service",
+        "embedding",
+        "vector-store",
+        "spring-bean"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "type": "function",
+      "name": "IngestionService (constructor)",
+      "filePath": "src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "lineRange": [
+        68,
+        95
+      ],
+      "summary": "Constructs the service by initializing the AllMiniLM-L6-v2 embedding model, building a Qdrant gRPC client (optionally with API-key auth) and QdrantEmbeddingStore, configuring the recursive document splitter, and registering Micrometer counters and a timer for ingestion outcomes.",
+      "tags": [
+        "initialization",
+        "qdrant",
+        "embedding-model",
+        "dependency-injection"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:ingest",
+      "type": "function",
+      "name": "ingest",
+      "filePath": "src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "lineRange": [
+        116,
+        177
+      ],
+      "summary": "Main ingestion routine: skips unchanged files, streams and chunks the document text, splits each chunk into segments, embeds them, and upserts the resulting vectors into Qdrant, updating counters and the activity tracker throughout (including skip/error/empty/ok terminal states).",
+      "tags": [
+        "embedding",
+        "vector-store",
+        "chunking",
+        "error-handling"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "type": "file",
+      "name": "IngestStatusController.java",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "summary": "Spring REST controller backing the ingest status dashboard: exposes last-run timestamps, live ingest/fetch activity and logs, the list of sources with a fetch script, and endpoints to queue a fetch or force a synchronous re-ingest of a source.",
+      "tags": [
+        "api-handler",
+        "rest-controller",
+        "dashboard",
+        "status",
+        "spring"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "type": "file",
+      "name": "IngestStatusService.java",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "summary": "Spring service that ensures the status directory exists and writes a {source}.last_run timestamp file after each successful ingest, for display on the status dashboard.",
+      "tags": [
+        "service",
+        "persistence",
+        "status",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "type": "file",
+      "name": "StagingDirectoryWatcher.java",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "summary": "Core watcher component that registers a JDK WatchService on the staging directory tree at startup, runs an initial full scan plus a live poll loop that ingests newly created or modified files, and exposes an on-demand re-walk (runSource) for subdirectories created after startup (e.g. by HTTrack) that the WatchService never registered.",
+      "tags": [
+        "watcher",
+        "file-system",
+        "background-job",
+        "component",
+        "entry-point"
+      ],
+      "complexity": "complex",
+      "languageNotes": "Uses Thread.ofVirtual() to launch the poll loop and initial scan as lightweight virtual threads rather than a pooled ExecutorService; visitFileFailed returns CONTINUE so a broken symlink or race-deleted file doesn't abort the whole tree walk."
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/status/IngestStatusController.java:IngestStatusController",
+      "type": "class",
+      "name": "IngestStatusController",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "lineRange": [
+        25,
+        197
+      ],
+      "summary": "REST controller class bundling the ingest dashboard's read endpoints (status, activity, fetch-scripts) and write endpoints (fetch, run) behind a single Spring bean.",
+      "tags": [
+        "api-handler",
+        "rest-controller",
+        "spring-bean"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/status/IngestStatusService.java:IngestStatusService",
+      "type": "class",
+      "name": "IngestStatusService",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "lineRange": [
+        18,
+        64
+      ],
+      "summary": "Spring @Service that owns the status directory and writes per-source last-run timestamp files after a successful ingest.",
+      "tags": [
+        "service",
+        "persistence",
+        "spring-bean"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:StagingDirectoryWatcher",
+      "type": "class",
+      "name": "StagingDirectoryWatcher",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        32,
+        264
+      ],
+      "summary": "Spring @Component that manages the WatchService lifecycle, static skip-lists for non-content files and directories, and the ingest-triggering scan/poll loops for the staging directory tree.",
+      "tags": [
+        "watcher",
+        "component",
+        "file-system",
+        "background-job"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:status",
+      "type": "function",
+      "name": "status",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "lineRange": [
+        59,
+        81
+      ],
+      "summary": "Reads every {source}.last_run file in the status directory and returns a sorted map of source name to its last-run timestamp string, marking unreadable files as \"unknown\".",
+      "tags": [
+        "api-handler",
+        "file-io",
+        "status"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:activity",
+      "type": "function",
+      "name": "activity",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "lineRange": [
+        90,
+        148
+      ],
+      "summary": "Assembles the live activity payload for the dashboard: the currently active ingest file (if any), the currently active fetch (if any), and the recent ingest and fetch logs, serialized as nested maps.",
+      "tags": [
+        "api-handler",
+        "dashboard",
+        "aggregation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetchScripts",
+      "type": "function",
+      "name": "fetchScripts",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "lineRange": [
+        155,
+        158
+      ],
+      "summary": "Returns the sorted list of source names that have a fetch script, used to populate the dashboard's fetch buttons.",
+      "tags": [
+        "api-handler",
+        "delegation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetch",
+      "type": "function",
+      "name": "fetch",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "lineRange": [
+        169,
+        177
+      ],
+      "summary": "Queues an asynchronous fetch for a source, returning 400 Bad Request if no fetch script exists for it or 202 Accepted once the fetch is queued.",
+      "tags": [
+        "api-handler",
+        "async",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:run",
+      "type": "function",
+      "name": "run",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "lineRange": [
+        187,
+        196
+      ],
+      "summary": "Synchronously triggers a full re-ingest walk of a source's staged files via the watcher and returns the number of files processed, or a 500 error with the failure message.",
+      "tags": [
+        "api-handler",
+        "error-handling"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestStatusService.java:recordRun",
+      "type": "function",
+      "name": "recordRun",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "lineRange": [
+        51,
+        63
+      ],
+      "summary": "Writes the current instant as the {source}.last_run timestamp file, overwriting any prior value; logs a warning instead of throwing if the write fails.",
+      "tags": [
+        "persistence",
+        "file-io",
+        "error-handling"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:start",
+      "type": "function",
+      "name": "start",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        71,
+        103
+      ],
+      "summary": "Creates the staging directory if missing, opens a WatchService, registers watches on every eligible subdirectory found at startup, and launches the poll loop and an initial full scan on separate virtual threads.",
+      "tags": [
+        "lifecycle",
+        "file-system",
+        "concurrency",
+        "entry-point"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Uses Thread.ofVirtual().name(...).start(...) to run the poll loop and initial scan as named virtual threads."
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:isStructuralPage",
+      "type": "function",
+      "name": "isStructuralPage",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        129,
+        139
+      ],
+      "summary": "Identifies wiki navigation/infrastructure pages (Category_, Portal_, Special_, etc.) and HTTrack JS-resource files saved with a .html extension, so they can be excluded from ingestion.",
+      "tags": [
+        "filtering",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:isIngestible",
+      "type": "function",
+      "name": "isIngestible",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        141,
+        154
+      ],
+      "summary": "Determines whether a discovered file should be ingested, combining excluded top-level directory checks, skip-directory/filename lists, and the structural-page and skip-extension filters.",
+      "tags": [
+        "filtering",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:runSource",
+      "type": "function",
+      "name": "runSource",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        164,
+        195
+      ],
+      "summary": "Walks staging/<source>/ with a SimpleFileVisitor, ingesting every eligible file and tolerating unreadable files, then returns the count processed; used for on-demand re-ingestion of directories the WatchService missed.",
+      "tags": [
+        "file-system",
+        "batch-processing",
+        "error-handling"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:ingestAndRecord",
+      "type": "function",
+      "name": "ingestAndRecord",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        203,
+        210
+      ],
+      "summary": "Ingests a single file via IngestionService and records the file's source last-run timestamp via IngestStatusService, logging (without throwing) on failure.",
+      "tags": [
+        "orchestration",
+        "error-handling"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:initialScan",
+      "type": "function",
+      "name": "initialScan",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        212,
+        241
+      ],
+      "summary": "Performs a one-time full walk of the staging directory at startup, ingesting every eligible file found and tolerating unreadable files.",
+      "tags": [
+        "startup",
+        "file-system",
+        "batch-processing"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:pollLoop",
+      "type": "function",
+      "name": "pollLoop",
+      "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "lineRange": [
+        243,
+        263
+      ],
+      "summary": "Blocking loop that consumes WatchService events, ingesting newly created or modified regular files that pass the eligibility filter, and resets the watch key after each batch of events.",
+      "tags": [
+        "concurrency",
+        "event-loop",
+        "file-system"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "document:CLAUDE.md",
+      "type": "document",
+      "name": "CLAUDE.md",
+      "filePath": "CLAUDE.md",
+      "summary": "Project instructions for Claude Code covering ingest-watcher's build/deploy commands, server directory layout, key application properties, crontab schedule, the procedure for adding a new feed, and source code layout with API endpoints.",
+      "tags": [
+        "documentation",
+        "entry-point",
+        "deployment",
+        "configuration",
+        "operations"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "document:Document_Ingestion_Pipeline_Design.md",
+      "type": "document",
+      "name": "Document_Ingestion_Pipeline_Design.md",
+      "filePath": "Document_Ingestion_Pipeline_Design.md",
+      "summary": "Design document for the end-to-end document ingestion pipeline: source catalog of feeds, fetch-layer tooling (HTTrack, RSS, rclone, wget), the ingestion watcher service's key components (StagingDirectoryWatcher, ChangeDetector, DocumentParser, IngestionService), router-side QdrantDirectRetriever integration, cron scheduling, and Qdrant collection strategy.",
+      "tags": [
+        "documentation",
+        "design-doc",
+        "architecture",
+        "data-pipeline",
+        "rag"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "document:Document_Summarization_Design.md",
+      "type": "document",
+      "name": "Document_Summarization_Design.md",
+      "filePath": "Document_Summarization_Design.md",
+      "summary": "Design proposal for adding an LLM-based document summarization step to the ingestion pipeline using an Ollama model on 10.0.1.248, including a new Summarizer interface, IngestionService changes, new configuration properties, and Qdrant schema impact.",
+      "tags": [
+        "documentation",
+        "design-doc",
+        "llm",
+        "data-pipeline",
+        "ollama"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "document:README.md",
+      "type": "document",
+      "name": "README.md",
+      "filePath": "README.md",
+      "summary": "Top-level project README describing ingest-watcher's purpose, the ingestion workflow, build/deploy commands, instructions for adding a new feed, and a summary table of scripts and configuration properties.",
+      "tags": [
+        "documentation",
+        "entry-point",
+        "overview",
+        "quickstart"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "config:build.gradle",
+      "type": "config",
+      "name": "build.gradle",
+      "filePath": "build.gradle",
+      "summary": "Gradle build configuration for the Spring Boot ingest-watcher application, wiring Spotless auto-formatting, PMD static analysis, the LangChain4j 1.19.0 BOM, Tika, RSS (Rome), and Qdrant/embedding dependencies, plus dependency version overrides for Logback and DJL native tokenizers.",
+      "tags": [
+        "configuration",
+        "build-system",
+        "dependency-management",
+        "spring-boot",
+        "gradle"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Uses Gradle's dependencyManagement BOM import and resolutionStrategy.force to pin transitive dependency versions for compatibility with an older Intel Mac deployment target."
+    },
+    {
+      "id": "file:deploy.sh",
+      "type": "file",
+      "name": "deploy.sh",
+      "filePath": "deploy.sh",
+      "summary": "Deployment shell script that builds the bootJar and copies it to the remote 'mini3' host, with a manual reminder to kill the running Java process for the new build to take effect.",
+      "tags": [
+        "deployment",
+        "script",
+        "build-system",
+        "manual-step"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:gradlew.bat",
+      "type": "file",
+      "name": "gradlew.bat",
+      "filePath": "gradlew.bat",
+      "summary": "Standard auto-generated Gradle wrapper batch script for launching Gradle builds on Windows via the bundled gradle-wrapper.jar.",
+      "tags": [
+        "build-system",
+        "script",
+        "gradle-wrapper",
+        "boilerplate"
+      ],
+      "complexity": "simple",
+      "languageNotes": "Unmodified Gradle wrapper boilerplate; not project-specific logic."
+    },
+    {
+      "id": "config:pmd-ruleset.xml",
+      "type": "config",
+      "name": "pmd-ruleset.xml",
+      "filePath": "pmd-ruleset.xml",
+      "summary": "PMD static analysis ruleset enabling the bestpractices, codestyle, design, errorprone, multithreading, performance, and security rule categories with a curated list of per-rule exclusions and suppression XPaths tailored to this codebase's conventions.",
+      "tags": [
+        "configuration",
+        "static-analysis",
+        "code-quality",
+        "java",
+        "pmd"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "config:settings.gradle",
+      "type": "config",
+      "name": "settings.gradle",
+      "filePath": "settings.gradle",
+      "summary": "Minimal Gradle settings file declaring the root project name as 'ingest-watcher'.",
+      "tags": [
+        "configuration",
+        "build-system",
+        "gradle"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:scripts/com.lantz.ingest-watcher.plist",
+      "type": "config",
+      "name": "com.lantz.ingest-watcher.plist",
+      "filePath": "scripts/com.lantz.ingest-watcher.plist",
+      "summary": "macOS launchd property list that registers ingest-watcher as a persistent background service, launching scripts/run.sh at boot/login and restarting it automatically if it exits.",
+      "tags": [
+        "launchd",
+        "macos",
+        "service-management",
+        "deployment",
+        "configuration"
+      ],
+      "complexity": "simple",
+      "languageNotes": "launchd KeepAlive + RunAtLoad + a 30s ThrottleInterval implement crash-restart supervision without a separate process manager."
+    },
+    {
+      "id": "document:scripts/crontab.txt",
+      "type": "document",
+      "name": "crontab.txt",
+      "filePath": "scripts/crontab.txt",
+      "summary": "Server crontab reference listing UTC-scheduled curl triggers that POST to the ingest-watcher HTTP API to fetch each configured RSS, HTTrack mirror, fandom wiki, and IMDB dataset source on its own cadence (4-hourly, daily, weekly, or monthly).",
+      "tags": [
+        "documentation",
+        "scheduling",
+        "automation",
+        "deployment"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Entries are staggered by a minute or two even though FetchService now queues concurrent requests, purely to keep fetch-log timestamps readable."
+    },
+    {
+      "id": "file:scripts/fetch-httrack.sh",
+      "type": "file",
+      "name": "fetch-httrack.sh",
+      "filePath": "scripts/fetch-httrack.sh",
+      "summary": "Base wrapper around the httrack CLI used by per-feed scripts to mirror documentation sites; auto-confirms the httrack prompt, runs the mirror with the caller-supplied arguments, and stamps the source's last_run status file on completion.",
+      "tags": [
+        "script",
+        "web-scraping",
+        "mirroring",
+        "automation",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/fetch-imdb.sh",
+      "type": "file",
+      "name": "fetch-imdb.sh",
+      "filePath": "scripts/fetch-imdb.sh",
+      "summary": "Base fetch script for the monthly IMDB dataset source; ensures the status directory exists and records a UTC last_run timestamp for the imdb source after the download step runs.",
+      "tags": [
+        "script",
+        "data-pipeline",
+        "automation",
+        "utility"
+      ],
+      "complexity": "simple",
+      "languageNotes": "Its download step invokes its own deployed path (~/ingest/scripts/fetch-imdb.sh) rather than a distinct downloader command, which reads as a self-referential call rather than a call to a separate IMDB-fetching implementation."
+    },
+    {
+      "id": "file:scripts/fetch-rss.sh",
+      "type": "file",
+      "name": "fetch-rss.sh",
+      "filePath": "scripts/fetch-rss.sh",
+      "summary": "Base RSS/Atom fetcher shared by all RSS feed scripts; downloads a feed URL to a fixed feed.xml filename in the target staging directory so the ChangeDetector's SHA-256 sidecar can suppress re-ingestion of unchanged feeds, then stamps the source's last_run status file.",
+      "tags": [
+        "script",
+        "rss",
+        "automation",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/run.sh",
+      "type": "file",
+      "name": "run.sh",
+      "filePath": "scripts/run.sh",
+      "summary": "Process launch script for the ingest-watcher service; rotates the previous ingest.log, then execs the Spring Boot fat jar with diagnostic and native-access JVM flags and redirects stdout/stderr to the log file.",
+      "tags": [
+        "entry-point",
+        "script",
+        "deployment",
+        "launch-script"
+      ],
+      "complexity": "simple",
+      "languageNotes": "Uses `exec` so the java process replaces the shell, letting launchd's KeepAlive supervision track the JVM directly rather than a wrapper process."
+    },
+    {
+      "id": "file:scripts/feeds/9to5mac.sh",
+      "type": "file",
+      "name": "9to5mac.sh",
+      "filePath": "scripts/feeds/9to5mac.sh",
+      "summary": "Per-feed trigger script that fetches the 9to5Mac RSS feed into the 9to5mac staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/anthropic-doc.sh",
+      "type": "file",
+      "name": "anthropic-doc.sh",
+      "filePath": "scripts/feeds/anthropic-doc.sh",
+      "summary": "Per-feed trigger script that mirrors the Anthropic documentation site (HTML only, depth 3) into the anthropic-doc staging directory via the shared fetch-httrack.sh base script.",
+      "tags": [
+        "feed-script",
+        "httrack",
+        "web-mirror",
+        "automation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/appleinsider.sh",
+      "type": "file",
+      "name": "appleinsider.sh",
+      "filePath": "scripts/feeds/appleinsider.sh",
+      "summary": "Per-feed trigger script that fetches the AppleInsider RSS feed into the appleinsider staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/arrowverse.sh",
+      "type": "file",
+      "name": "arrowverse.sh",
+      "filePath": "scripts/feeds/arrowverse.sh",
+      "summary": "Per-feed trigger script that mirrors the Arrowverse fandom wiki into the arrowverse staging directory via fetch-httrack.sh, then triggers a full re-ingestion run over HTTP since HTTrack-created subdirectories aren't picked up by the WatchService automatically.",
+      "tags": [
+        "feed-script",
+        "httrack",
+        "web-mirror",
+        "automation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/arstechnica.sh",
+      "type": "file",
+      "name": "arstechnica.sh",
+      "filePath": "scripts/feeds/arstechnica.sh",
+      "summary": "Per-feed trigger script that fetches the Ars Technica RSS feed into the arstechnica staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/baeldung.sh",
+      "type": "file",
+      "name": "baeldung.sh",
+      "filePath": "scripts/feeds/baeldung.sh",
+      "summary": "Per-feed trigger script that mirrors the Baeldung site (HTML only, depth 2) into the baeldung staging directory via the shared fetch-httrack.sh base script.",
+      "tags": [
+        "feed-script",
+        "httrack",
+        "web-mirror",
+        "automation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/bbc.sh",
+      "type": "file",
+      "name": "bbc.sh",
+      "filePath": "scripts/feeds/bbc.sh",
+      "summary": "Per-feed trigger script that fetches the BBC News RSS feed into the bbc staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/deadline.sh",
+      "type": "file",
+      "name": "deadline.sh",
+      "filePath": "scripts/feeds/deadline.sh",
+      "summary": "Per-feed trigger script that fetches the Deadline Hollywood RSS feed into the deadline staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/foxnews-entertainment.sh",
+      "type": "file",
+      "name": "foxnews-entertainment.sh",
+      "filePath": "scripts/feeds/foxnews-entertainment.sh",
+      "summary": "Per-feed trigger script that fetches the Fox News entertainment RSS feed into the foxnews-entertainment staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/foxnews-politics.sh",
+      "type": "file",
+      "name": "foxnews-politics.sh",
+      "filePath": "scripts/feeds/foxnews-politics.sh",
+      "summary": "Per-feed trigger script that fetches the Fox News politics RSS feed into the foxnews-politics staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/foxnews-tech.sh",
+      "type": "file",
+      "name": "foxnews-tech.sh",
+      "filePath": "scripts/feeds/foxnews-tech.sh",
+      "summary": "Per-feed trigger script that fetches the Fox News tech RSS feed into the foxnews-tech staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/foxnews.sh",
+      "type": "file",
+      "name": "foxnews.sh",
+      "filePath": "scripts/feeds/foxnews.sh",
+      "summary": "Per-feed trigger script that fetches the Fox News latest-headlines RSS feed into the foxnews staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/hackernews.sh",
+      "type": "file",
+      "name": "hackernews.sh",
+      "filePath": "scripts/feeds/hackernews.sh",
+      "summary": "Per-feed trigger script that fetches the Hacker News RSS feed into the hackernews staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/infoq-ai.sh",
+      "type": "file",
+      "name": "infoq-ai.sh",
+      "filePath": "scripts/feeds/infoq-ai.sh",
+      "summary": "Per-feed trigger script that fetches the InfoQ AI/ML/Data Engineering RSS feed into the infoq-ai staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/langchain4j-docs.sh",
+      "type": "file",
+      "name": "langchain4j-docs.sh",
+      "filePath": "scripts/feeds/langchain4j-docs.sh",
+      "summary": "Per-feed trigger script that mirrors the LangChain4j documentation site (HTML only, depth 3) into the langchain4j-docs staging directory via the shared fetch-httrack.sh base script.",
+      "tags": [
+        "feed-script",
+        "httrack",
+        "web-mirror",
+        "automation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/macrumors.sh",
+      "type": "file",
+      "name": "macrumors.sh",
+      "filePath": "scripts/feeds/macrumors.sh",
+      "summary": "Per-feed trigger script that fetches the MacRumors front-page RSS feed into the macrumors staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/marvel-database.sh",
+      "type": "file",
+      "name": "marvel-database.sh",
+      "filePath": "scripts/feeds/marvel-database.sh",
+      "summary": "Per-feed trigger script that mirrors the Marvel fandom wiki (excluding Special/User/Talk pages) into the marvel-database staging directory via fetch-httrack.sh, then triggers a full re-ingestion run over HTTP since HTTrack-created subdirectories aren't picked up by the WatchService automatically.",
+      "tags": [
+        "feed-script",
+        "httrack",
+        "web-mirror",
+        "automation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/memory-alpha.sh",
+      "type": "file",
+      "name": "memory-alpha.sh",
+      "filePath": "scripts/feeds/memory-alpha.sh",
+      "summary": "Per-feed trigger script that mirrors the Memory Alpha (Star Trek) fandom wiki (excluding Special/User/Talk pages) into the memory-alpha staging directory via the shared fetch-httrack.sh base script.",
+      "tags": [
+        "feed-script",
+        "httrack",
+        "web-mirror",
+        "automation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/npr.sh",
+      "type": "file",
+      "name": "npr.sh",
+      "filePath": "scripts/feeds/npr.sh",
+      "summary": "Per-feed trigger script that fetches the NPR RSS feed into the npr staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/ollama-blog.sh",
+      "type": "file",
+      "name": "ollama-blog.sh",
+      "filePath": "scripts/feeds/ollama-blog.sh",
+      "summary": "Per-feed trigger script that fetches the Ollama blog RSS feed into the ollama-blog staging directory via the shared fetch-rss.sh base script.",
+      "tags": [
+        "feed-script",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/qdrant-doc.sh",
+      "type": "file",
+      "name": "qdrant-doc.sh",
+      "filePath": "scripts/feeds/qdrant-doc.sh",
+      "summary": "Per-source feed trigger that mirrors the Qdrant documentation site via HTTrack (depth 2, HTML only) into the qdrant-doc staging directory for later ingestion.",
+      "tags": [
+        "feed-trigger",
+        "httrack",
+        "web-mirror",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/simonwillison.sh",
+      "type": "file",
+      "name": "simonwillison.sh",
+      "filePath": "scripts/feeds/simonwillison.sh",
+      "summary": "Per-source feed trigger that fetches Simon Willison's blog Atom feed via the shared RSS fetcher into the simonwillison staging directory.",
+      "tags": [
+        "feed-trigger",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/spring-ai-docs.sh",
+      "type": "file",
+      "name": "spring-ai-docs.sh",
+      "filePath": "scripts/feeds/spring-ai-docs.sh",
+      "summary": "Per-source feed trigger that mirrors the Spring AI reference documentation via HTTrack (depth 2, HTML only) into the spring-ai-docs staging directory.",
+      "tags": [
+        "feed-trigger",
+        "httrack",
+        "web-mirror",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/spring-docs.sh",
+      "type": "file",
+      "name": "spring-docs.sh",
+      "filePath": "scripts/feeds/spring-docs.sh",
+      "summary": "Per-source feed trigger that mirrors the Spring Boot reference documentation via HTTrack in full mirror mode into the spring-docs staging directory.",
+      "tags": [
+        "feed-trigger",
+        "httrack",
+        "web-mirror",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/theverge-ai.sh",
+      "type": "file",
+      "name": "theverge-ai.sh",
+      "filePath": "scripts/feeds/theverge-ai.sh",
+      "summary": "Per-source feed trigger that fetches The Verge's AI section RSS feed via the shared RSS fetcher into the theverge-ai staging directory.",
+      "tags": [
+        "feed-trigger",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/thr.sh",
+      "type": "file",
+      "name": "thr.sh",
+      "filePath": "scripts/feeds/thr.sh",
+      "summary": "Per-source feed trigger that fetches The Hollywood Reporter RSS feed via the shared RSS fetcher into the thr staging directory.",
+      "tags": [
+        "feed-trigger",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/variety.sh",
+      "type": "file",
+      "name": "variety.sh",
+      "filePath": "scripts/feeds/variety.sh",
+      "summary": "Per-source feed trigger that fetches the Variety RSS feed via the shared RSS fetcher into the variety staging directory.",
+      "tags": [
+        "feed-trigger",
+        "rss",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/feeds/wookieepedia.sh",
+      "type": "file",
+      "name": "wookieepedia.sh",
+      "filePath": "scripts/feeds/wookieepedia.sh",
+      "summary": "Per-source feed trigger that mirrors the Wookieepedia (Star Wars Fandom) wiki via HTTrack (depth 3, wiki pages only, excluding the Special namespace) in full mirror mode into the wookieepedia staging directory.",
+      "tags": [
+        "feed-trigger",
+        "httrack",
+        "web-mirror",
+        "automation",
+        "content-ingestion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:gradle/wrapper/gradle-wrapper.jar",
+      "type": "config",
+      "name": "gradle-wrapper.jar",
+      "filePath": "gradle/wrapper/gradle-wrapper.jar",
+      "summary": "Binary Gradle Wrapper bootstrap JAR that downloads and launches the pinned Gradle distribution; vendored build tooling, not application code.",
+      "tags": [
+        "build-system",
+        "infrastructure",
+        "gradle",
+        "binary",
+        "vendored"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:gradle/wrapper/gradle-wrapper.properties",
+      "type": "config",
+      "name": "gradle-wrapper.properties",
+      "filePath": "gradle/wrapper/gradle-wrapper.properties",
+      "summary": "Pins the project's Gradle version (9.2.1) and distribution download/cache locations used by the wrapper scripts.",
+      "tags": [
+        "build-system",
+        "configuration",
+        "gradle",
+        "dependency-management"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:gradlew",
+      "type": "file",
+      "name": "gradlew",
+      "filePath": "gradlew",
+      "summary": "POSIX shell launcher generated by Gradle that resolves JAVA_HOME, sets JVM options, and execs the Gradle Wrapper JAR to run Gradle without a local Gradle install.",
+      "tags": [
+        "build-script",
+        "shell-script",
+        "gradle",
+        "automation",
+        "cross-platform"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Deliberately restricted to POSIX-shell features (no arrays, no bashisms) so it runs under any /bin/sh, with OS-specific branches for Cygwin/MSYS/Darwin path handling."
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "type": "file",
+      "name": "IngestWatcherApplication.java",
+      "filePath": "src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "summary": "Spring Boot entry point that boots the application context for the ingest-watcher service.",
+      "tags": [
+        "entry-point",
+        "spring-boot",
+        "bootstrap"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:IngestWatcherApplication",
+      "type": "class",
+      "name": "IngestWatcherApplication",
+      "filePath": "src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "lineRange": [
+        10,
+        25
+      ],
+      "summary": "The @SpringBootApplication root class that Spring Boot uses as the component-scan base and auto-configuration anchor for the whole service.",
+      "tags": [
+        "entry-point",
+        "spring-boot",
+        "bootstrap"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:main",
+      "type": "function",
+      "name": "main",
+      "filePath": "src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "lineRange": [
+        22,
+        24
+      ],
+      "summary": "JVM entry point that starts the Spring application context via SpringApplication.run.",
+      "tags": [
+        "entry-point",
+        "spring-boot",
+        "bootstrap"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "type": "file",
+      "name": "FetchService.java",
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "summary": "Spring service that discovers and runs per-source feeds/{source}.sh fetch scripts as background subprocesses, one at a time, reporting progress through IngestActivityTracker.",
+      "tags": [
+        "service",
+        "subprocess",
+        "async",
+        "spring-service",
+        "fetch"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "type": "class",
+      "name": "FetchService",
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "lineRange": [
+        20,
+        125
+      ],
+      "summary": "Manages a single-threaded executor that serializes fetch-script execution and streams subprocess output into the application log and activity tracker.",
+      "tags": [
+        "service",
+        "subprocess",
+        "async",
+        "spring-service"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/service/FetchService.java:scriptExists",
+      "type": "function",
+      "name": "scriptExists",
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "lineRange": [
+        55,
+        57
+      ],
+      "summary": "Checks whether a {source}.sh fetch script exists on disk for the given source name.",
+      "tags": [
+        "utility",
+        "filesystem"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/service/FetchService.java:availableSources",
+      "type": "function",
+      "name": "availableSources",
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "lineRange": [
+        64,
+        77
+      ],
+      "summary": "Lists all source names that have a corresponding {source}.sh script in the feed script directory, sorted alphabetically; returns an empty list on I/O failure.",
+      "tags": [
+        "utility",
+        "filesystem",
+        "discovery"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetchAsync",
+      "type": "function",
+      "name": "fetchAsync",
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "lineRange": [
+        86,
+        88
+      ],
+      "summary": "Public API that queues a fetch for a source on the background executor, returning immediately so callers (e.g. REST endpoints) are non-blocking.",
+      "tags": [
+        "api-handler",
+        "async"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetch",
+      "type": "function",
+      "name": "fetch",
+      "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
+      "lineRange": [
+        90,
+        124
+      ],
+      "summary": "Runs a source's fetch script as a bash subprocess, streams its combined stdout/stderr into the log, and records start/finish state with exit status in the activity tracker.",
+      "tags": [
+        "subprocess",
+        "event-handler",
+        "logging"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "type": "file",
+      "name": "IngestActivityTracker.java",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "summary": "Thread-safe Spring component tracking the currently-processing file/fetch and rolling logs of recent ingest and fetch activity, backing the dashboard's status endpoints.",
+      "tags": [
+        "state-tracking",
+        "thread-safe",
+        "observability",
+        "spring-component"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "type": "class",
+      "name": "IngestActivityTracker",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "lineRange": [
+        15,
+        185
+      ],
+      "summary": "Holds active-file/active-fetch state in AtomicReferences plus bounded (MAX_LOG=200) synchronized deques of completed ingest and fetch log entries, exposed via record types (ActiveFile, LogEntry, ActiveFetch, FetchLogEntry).",
+      "tags": [
+        "state-tracking",
+        "thread-safe",
+        "observability",
+        "spring-component"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Uses Java records for immutable status snapshots and AtomicReference.compareAndSet for lock-free clearing of active state, combined with synchronized blocks only around the bounded log deques."
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:started",
+      "type": "function",
+      "name": "started",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "lineRange": [
+        89,
+        91
+      ],
+      "summary": "Records that ingestion has begun for a file, publishing it as the active file until finished() is called.",
+      "tags": [
+        "state-tracking",
+        "event-handler"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:finished",
+      "type": "function",
+      "name": "finished",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "lineRange": [
+        106,
+        117
+      ],
+      "summary": "Clears the active-file slot and appends a bounded log entry for a completed ingest, skipping the log entirely for 'skipped' status.",
+      "tags": [
+        "state-tracking",
+        "event-handler",
+        "logging"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchStarted",
+      "type": "function",
+      "name": "fetchStarted",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "lineRange": [
+        125,
+        127
+      ],
+      "summary": "Records that a fetch script has started running for a source, publishing it as the active fetch until fetchFinished() is called.",
+      "tags": [
+        "state-tracking",
+        "event-handler"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchFinished",
+      "type": "function",
+      "name": "fetchFinished",
+      "filePath": "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "lineRange": [
+        137,
+        144
+      ],
+      "summary": "Clears the active-fetch slot and appends a bounded entry to the fetch log with the outcome status.",
+      "tags": [
+        "state-tracking",
+        "event-handler",
+        "logging"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:src/main/resources/application.properties",
+      "type": "config",
+      "name": "application.properties",
+      "filePath": "src/main/resources/application.properties",
+      "summary": "Spring Boot configuration setting staging/status directory paths, the fetch script directory, Qdrant gRPC connection details, server port, and Actuator/Prometheus metrics exposure including embedding-duration histogram buckets.",
+      "tags": [
+        "configuration",
+        "spring-boot",
+        "qdrant",
+        "observability"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/main/resources/static/index.html",
+      "type": "file",
+      "name": "index.html",
+      "filePath": "src/main/resources/static/index.html",
+      "summary": "Self-contained dashboard UI (inline CSS/JS, no build step) that polls /ingest/status and /ingest/activity to show per-source last-run freshness, live processing/fetch activity, and a recent-activity log, with manual Fetch/Update/Update-All controls.",
+      "tags": [
+        "dashboard",
+        "frontend",
+        "monitoring-ui",
+        "polling",
+        "vanilla-js"
+      ],
+      "complexity": "complex",
+      "languageNotes": "Plain vanilla JS with no framework or build tooling; uses adaptive polling intervals (2s while busy, 5-30s while idle) and a per-source STALE_HOURS map mirroring the server crontab's cadence groups."
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "target": "class:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:ChangeDetector",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:ChangeDetector",
+      "target": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:hasChanged",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:ChangeDetector",
+      "target": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:sha256",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "target": "class:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:ChangeDetector",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:hasChanged",
+      "target": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:sha256",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "target": "class:src/main/java/com/lantz/ingest/parser/DocumentParser.java:DocumentParser",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/parser/DocumentParser.java:DocumentParser",
+      "target": "function:src/main/java/com/lantz/ingest/parser/DocumentParser.java:streamingReader",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "target": "class:src/main/java/com/lantz/ingest/parser/DocumentParser.java:DocumentParser",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "target": "class:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "target": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "target": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:ingest",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "target": "class:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "target": "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "target": "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "target": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:ingest",
+      "target": "function:src/main/java/com/lantz/ingest/hash/ChangeDetector.java:hasChanged",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:ingest",
+      "target": "function:src/main/java/com/lantz/ingest/parser/DocumentParser.java:streamingReader",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:ingest",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/IngestionService.java:IngestionService",
+      "target": "class:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:StagingDirectoryWatcher",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestStatusController.java:IngestStatusController",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:status",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:activity",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetchScripts",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetch",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:run",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestStatusService.java:IngestStatusService",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusService.java:recordRun",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "class:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:StagingDirectoryWatcher",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:start",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:isStructuralPage",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:isIngestible",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:runSource",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:ingestAndRecord",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:initialScan",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:pollLoop",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestStatusController.java:IngestStatusController",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestStatusService.java:IngestStatusService",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusService.java:recordRun",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "class:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:StagingDirectoryWatcher",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:runSource",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetchScripts",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:availableSources",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetch",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:scriptExists",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:fetch",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetchAsync",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/status/IngestStatusController.java:run",
+      "target": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:runSource",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:ingestAndRecord",
+      "target": "function:src/main/java/com/lantz/ingest/service/IngestionService.java:ingest",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java:ingestAndRecord",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestStatusService.java:recordRun",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "config:src/main/resources/application.properties",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:CLAUDE.md",
+      "target": "document:README.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Ingestion_Pipeline_Design.md",
+      "target": "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Ingestion_Pipeline_Design.md",
+      "target": "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Ingestion_Pipeline_Design.md",
+      "target": "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Ingestion_Pipeline_Design.md",
+      "target": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Ingestion_Pipeline_Design.md",
+      "target": "config:build.gradle",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Ingestion_Pipeline_Design.md",
+      "target": "document:Document_Summarization_Design.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Summarization_Design.md",
+      "target": "file:src/main/java/com/lantz/ingest/service/IngestionService.java",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:Document_Summarization_Design.md",
+      "target": "config:src/main/resources/application.properties",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "config:src/main/resources/application.properties",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "config:settings.gradle",
+      "target": "config:build.gradle",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:build.gradle",
+      "target": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:pmd-ruleset.xml",
+      "target": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:deploy.sh",
+      "target": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "type": "deploys",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:deploy.sh",
+      "target": "config:build.gradle",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:gradlew.bat",
+      "target": "config:build.gradle",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:scripts/com.lantz.ingest-watcher.plist",
+      "target": "file:scripts/run.sh",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:scripts/crontab.txt",
+      "target": "config:scripts/com.lantz.ingest-watcher.plist",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:scripts/feeds/9to5mac.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/anthropic-doc.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/appleinsider.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/arrowverse.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/arstechnica.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/baeldung.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/bbc.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/deadline.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/foxnews-entertainment.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/foxnews-politics.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/foxnews-tech.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/foxnews.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/hackernews.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/infoq-ai.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/langchain4j-docs.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/macrumors.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/marvel-database.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/memory-alpha.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/npr.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/ollama-blog.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/qdrant-doc.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/simonwillison.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/spring-ai-docs.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/spring-docs.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/theverge-ai.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/thr.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/variety.sh",
+      "target": "file:scripts/fetch-rss.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/feeds/wookieepedia.sh",
+      "target": "file:scripts/fetch-httrack.sh",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "target": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "target": "class:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:IngestWatcherApplication",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:IngestWatcherApplication",
+      "target": "function:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:main",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "target": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:scriptExists",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:availableSources",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetchAsync",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetch",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:started",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:finished",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchStarted",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchFinished",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "target": "class:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:IngestWatcherApplication",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "target": "function:src/main/java/com/lantz/ingest/IngestWatcherApplication.java:main",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "target": "class:src/main/java/com/lantz/ingest/service/FetchService.java:FetchService",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:scriptExists",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:availableSources",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "target": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetchAsync",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "target": "class:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:IngestActivityTracker",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:started",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:finished",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchStarted",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchFinished",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetch",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchStarted",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:src/main/java/com/lantz/ingest/service/FetchService.java:fetch",
+      "target": "function:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java:fetchFinished",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "config:gradle/wrapper/gradle-wrapper.properties",
+      "target": "config:gradle/wrapper/gradle-wrapper.jar",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:gradlew",
+      "target": "config:gradle/wrapper/gradle-wrapper.jar",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:src/main/resources/application.properties",
+      "target": "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:src/main/resources/application.properties",
+      "target": "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    }
+  ],
+  "layers": [
+    {
+      "id": "layer:api",
+      "name": "API & Dashboard",
+      "description": "The REST controller and self-contained HTML dashboard that expose ingest/fetch status and manual trigger controls to operators.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+        "file:src/main/resources/static/index.html"
+      ]
+    },
+    {
+      "id": "layer:core-pipeline",
+      "name": "Core Ingestion Pipeline",
+      "description": "The application bootstrap and the components that turn a staged file into embedded vectors: directory watching, change detection, Tika-based parsing, and the orchestrating ingestion service.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java",
+        "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
+        "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java",
+        "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+        "file:src/main/java/com/lantz/ingest/service/IngestionService.java"
+      ]
+    },
+    {
+      "id": "layer:status-fetch",
+      "name": "Fetch Orchestration & Status Tracking",
+      "description": "Spring services that run per-source fetch scripts as background subprocesses, record last-run timestamps, and maintain the thread-safe activity state consumed by the dashboard.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/service/FetchService.java",
+        "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java",
+        "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java"
+      ]
+    },
+    {
+      "id": "layer:feed-scripts",
+      "name": "Feed Fetch Scripts",
+      "description": "The shared RSS/HTTrack/IMDB base fetchers and the 28 per-source trigger scripts that download content into staging directories for ingestion.",
+      "nodeIds": [
+        "file:scripts/fetch-httrack.sh",
+        "file:scripts/fetch-imdb.sh",
+        "file:scripts/fetch-rss.sh",
+        "file:scripts/feeds/9to5mac.sh",
+        "file:scripts/feeds/anthropic-doc.sh",
+        "file:scripts/feeds/appleinsider.sh",
+        "file:scripts/feeds/arrowverse.sh",
+        "file:scripts/feeds/arstechnica.sh",
+        "file:scripts/feeds/baeldung.sh",
+        "file:scripts/feeds/bbc.sh",
+        "file:scripts/feeds/deadline.sh",
+        "file:scripts/feeds/foxnews-entertainment.sh",
+        "file:scripts/feeds/foxnews-politics.sh",
+        "file:scripts/feeds/foxnews-tech.sh",
+        "file:scripts/feeds/foxnews.sh",
+        "file:scripts/feeds/hackernews.sh",
+        "file:scripts/feeds/infoq-ai.sh",
+        "file:scripts/feeds/langchain4j-docs.sh",
+        "file:scripts/feeds/macrumors.sh",
+        "file:scripts/feeds/marvel-database.sh",
+        "file:scripts/feeds/memory-alpha.sh",
+        "file:scripts/feeds/npr.sh",
+        "file:scripts/feeds/ollama-blog.sh",
+        "file:scripts/feeds/qdrant-doc.sh",
+        "file:scripts/feeds/simonwillison.sh",
+        "file:scripts/feeds/spring-ai-docs.sh",
+        "file:scripts/feeds/spring-docs.sh",
+        "file:scripts/feeds/theverge-ai.sh",
+        "file:scripts/feeds/thr.sh",
+        "file:scripts/feeds/variety.sh",
+        "file:scripts/feeds/wookieepedia.sh"
+      ]
+    },
+    {
+      "id": "layer:infrastructure",
+      "name": "Infrastructure & Build Config",
+      "description": "Gradle build/wrapper files, static analysis rules, Spring Boot application properties, and the deploy/launchd/crontab scripts that build, configure, schedule, and run the service on its host.",
+      "nodeIds": [
+        "config:build.gradle",
+        "config:settings.gradle",
+        "config:pmd-ruleset.xml",
+        "config:gradle/wrapper/gradle-wrapper.jar",
+        "config:gradle/wrapper/gradle-wrapper.properties",
+        "config:src/main/resources/application.properties",
+        "config:scripts/com.lantz.ingest-watcher.plist",
+        "document:scripts/crontab.txt",
+        "file:deploy.sh",
+        "file:gradlew",
+        "file:gradlew.bat",
+        "file:scripts/run.sh"
+      ]
+    },
+    {
+      "id": "layer:documentation",
+      "name": "Documentation",
+      "description": "Project-level README, Claude Code operating instructions, and the design documents covering the ingestion pipeline and a proposed summarization feature.",
+      "nodeIds": [
+        "document:README.md",
+        "document:CLAUDE.md",
+        "document:Document_Ingestion_Pipeline_Design.md",
+        "document:Document_Summarization_Design.md"
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "Project Overview",
+      "description": "Start with the README to understand what this service does: it watches staging directories for new content, parses documents with Apache Tika, embeds them with AllMiniLM-L6-v2, and upserts the vectors into Qdrant so the AI Router can retrieve them for RAG. It also documents the five-step workflow (fetch, watch, parse, embed, timestamp) that every other file in this tour implements a piece of, and points to the live dashboard operators use to monitor it.",
+      "nodeIds": [
+        "document:README.md"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "Application Entry Point",
+      "description": "IngestWatcherApplication.java is the Spring Boot bootstrap class that starts the whole service \u2014 the WatchService loop, the REST controller, and the scheduled fetch machinery all come alive because this class launches the Spring application context. It is intentionally tiny: almost all real behavior lives in the components you'll meet over the next several steps.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/IngestWatcherApplication.java"
+      ],
+      "languageLesson": "Spring Boot's @SpringBootApplication annotation bundles component scanning, auto-configuration, and property loading into a single entry-point class, which is why the main class itself stays nearly empty while wiring dozens of beans behind the scenes."
+    },
+    {
+      "order": 3,
+      "title": "Runtime Configuration",
+      "description": "application.properties is the file the entry point reads at startup: it points the service at its staging and status directories, tells it which subdirectory holds the per-source fetch scripts, and configures the Qdrant gRPC connection (host, port, collection name) that the ingestion pipeline writes vectors into. The README documents this file directly, since getting these paths and the Qdrant collection name right is the main thing an operator needs to configure correctly.",
+      "nodeIds": [
+        "config:src/main/resources/application.properties"
+      ]
+    },
+    {
+      "order": 4,
+      "title": "The Directory Watch Loop",
+      "description": "StagingDirectoryWatcher registers a JDK WatchService on every staging subdirectory and runs both an initial full scan and a live poll loop, feeding any new or modified file into the ingestion pipeline. It also exposes an on-demand re-walk (runSource) because HTTrack-based feed scripts create subdirectories mid-mirror that the WatchService \u2014 which only registers directories present at startup \u2014 would otherwise never see.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java"
+      ],
+      "languageLesson": "Java's WatchService API only reports events for directories explicitly registered with it; this codebase works around that structural limitation by pairing the passive watch loop with an active recursive walk (Files.walkFileTree with visitFileFailed returning CONTINUE) that operators can trigger after a bulk download completes."
+    },
+    {
+      "order": 5,
+      "title": "The Ingestion Pipeline",
+      "description": "IngestionService is the orchestrator the watcher calls for every file: it has the highest fan-out in the codebase, coordinating DocumentParser to extract text, ChangeDetector to skip files that haven't changed, chunking the surviving text, embedding each chunk with AllMiniLM-L6-v2, and upserting the vectors into Qdrant. This is the heart of the service \u2014 everything upstream (fetching, watching) exists to feed it files, and everything downstream (status tracking) exists to report what it did.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/service/IngestionService.java"
+      ]
+    },
+    {
+      "order": 6,
+      "title": "Parsing and Change Detection",
+      "description": "These two small, single-purpose components are IngestionService's direct dependencies from Step 5. DocumentParser wraps Apache Tika's AutoDetectParser to stream plain text out of any staged file regardless of extension, while ChangeDetector compares a freshly computed SHA-256 hash against a `.sha256` sidecar file to skip re-ingesting content that hasn't changed, rewriting the sidecar as a side effect.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/parser/DocumentParser.java",
+        "file:src/main/java/com/lantz/ingest/hash/ChangeDetector.java"
+      ],
+      "languageLesson": "Tika's AutoDetectParser sniffs file type from content (magic bytes, structure) rather than trusting the file extension, which matters here because feed scripts stage HTML, PDF, and plain-text files side by side with no guaranteed naming convention."
+    },
+    {
+      "order": 7,
+      "title": "Shared Activity State",
+      "description": "IngestActivityTracker has the highest fan-in of any code file in the project \u2014 both IngestionService and FetchService (Step 8) report into it. It is a thread-safe component tracking whatever file or fetch is currently being processed plus a rolling log, and it exists purely to give the dashboard something live to poll, decoupling the pipeline's internals from how that state gets displayed.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/status/IngestActivityTracker.java"
+      ]
+    },
+    {
+      "order": 8,
+      "title": "Fetch Orchestration",
+      "description": "FetchService discovers the per-source scripts under scripts/feeds/ and runs them as background subprocesses one at a time, reporting into the IngestActivityTracker from Step 7 as it goes. This is the bridge between the shell-script feed layer you'll see in Step 11 and the Java pipeline: it's what turns an HTTP trigger or a cron tick into an actual running fetch script.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/service/FetchService.java"
+      ]
+    },
+    {
+      "order": 9,
+      "title": "Last-Run Tracking",
+      "description": "IngestStatusService writes a `{source}.last_run` timestamp file after each successful ingest, called directly by StagingDirectoryWatcher from Step 4. These timestamp files are the persistent record the dashboard reads to show operators when each source was last successfully processed, and they're also what the STALE_HOURS logic in the dashboard UI compares against each source's expected cadence.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/status/IngestStatusService.java"
+      ]
+    },
+    {
+      "order": 10,
+      "title": "API and Dashboard",
+      "description": "IngestStatusController is the REST layer that ties everything together: it imports both FetchService and StagingDirectoryWatcher to expose last-run status, live activity, the fetch-script list, and manual fetch/run trigger endpoints. index.html is the self-contained dashboard UI that polls those exact endpoints (/ingest/status, /ingest/activity) and gives operators Fetch and Update buttons \u2014 the human-facing view onto every component from Steps 4-9.",
+      "nodeIds": [
+        "file:src/main/java/com/lantz/ingest/status/IngestStatusController.java",
+        "file:src/main/resources/static/index.html"
+      ]
+    },
+    {
+      "order": 11,
+      "title": "Feed Fetch Scripts",
+      "description": "Below the Java layer sits a family of shell scripts: fetch-rss.sh and fetch-httrack.sh are the shared base fetchers, and each source gets a thin per-source trigger script (28 of them in total, sampled here by 9to5mac.sh and anthropic-doc.sh) that calls one of the base scripts with source-specific URLs and staging paths. arrowverse.sh shows the HTTrack pattern's extra step \u2014 it curls the /ingest/run endpoint from Step 10 afterward, because HTTrack's subdirectories are invisible to the WatchService until that on-demand re-walk runs.",
+      "nodeIds": [
+        "file:scripts/fetch-rss.sh",
+        "file:scripts/fetch-httrack.sh",
+        "file:scripts/feeds/9to5mac.sh",
+        "file:scripts/feeds/anthropic-doc.sh",
+        "file:scripts/feeds/arrowverse.sh"
+      ],
+      "languageLesson": "Composing a small set of shared base scripts (fetch-rss.sh, fetch-httrack.sh) with many thin per-source wrapper scripts keeps the download logic in one place while letting each source declare only what's different about it \u2014 its URL and staging path \u2014 mirroring the DRY principle you'd otherwise enforce with functions or classes in a compiled language."
+    },
+    {
+      "order": 12,
+      "title": "Scheduling With Cron",
+      "description": "scripts/crontab.txt is what actually invokes the feed scripts from Step 11 on a schedule: most sources fetch every 4 hours or daily, six documentation mirrors run weekly on Sunday, and five large sources (like the IMDB dataset) run monthly. All times are UTC, and every entry is a simple curl POST to one of the /ingest/fetch/{source} endpoints exposed by the controller in Step 10 \u2014 the scheduler and the API never need to know about each other's implementation.",
+      "nodeIds": [
+        "document:scripts/crontab.txt"
+      ],
+      "languageLesson": "Cron's five-field schedule (minute, hour, day-of-month, month, day-of-week) combined with wildcards is enough to express every cadence this project needs \u2014 every-4-hours, daily, weekly, and monthly \u2014 without any custom scheduling code in the application itself."
+    },
+    {
+      "order": 13,
+      "title": "Build and Deployment",
+      "description": "build.gradle wires up the LangChain4j BOM (Tika, the AllMiniLM-L6-v2 embedding model, and the Qdrant client) that Step 5's IngestionService depends on, plus Spotless and PMD as quality gates. deploy.sh builds the bootJar and scp's it to the remote host, and the launchd plist registers the resulting jar as a persistent background service on that host \u2014 together they're the last mile from source code to the running dashboard you saw in Step 10.",
+      "nodeIds": [
+        "config:build.gradle",
+        "file:deploy.sh",
+        "config:scripts/com.lantz.ingest-watcher.plist"
+      ]
+    },
+    {
+      "order": 14,
+      "title": "Design Docs and Dev Instructions",
+      "description": "Document_Ingestion_Pipeline_Design.md is the original design proposal for the entire pipeline you just toured \u2014 source catalog, fetch tooling, watcher components, and Qdrant strategy \u2014 while Document_Summarization_Design.md proposes a not-yet-built extension that would add an LLM-based summarization step (via Ollama) into IngestionService from Step 5. CLAUDE.md rounds things out as the operating manual for anyone (human or AI) making changes to this project: build/deploy commands, server layout, and the exact steps for adding a new feed source.",
+      "nodeIds": [
+        "document:Document_Ingestion_Pipeline_Design.md",
+        "document:Document_Summarization_Design.md",
+        "document:CLAUDE.md"
+      ]
+    }
+  ]
+}

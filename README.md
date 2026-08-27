@@ -70,7 +70,6 @@ Reinstall: `crontab ~/ingest/scripts/crontab.txt`
 | `scripts/feeds/{source}.sh` | Per-feed trigger — one file per source |
 | `scripts/fetch-rss.sh` | Downloads an RSS/Atom feed via curl |
 | `scripts/fetch-httrack.sh` | Mirrors a site with HTTrack |
-| `scripts/fetch-imdb.sh` | Downloads IMDB datasets |
 | `scripts/crontab.txt` | Full cron schedule (UTC times) |
 | `scripts/run.sh` | Launch script for the server |
 
