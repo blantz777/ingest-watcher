@@ -7,5 +7,6 @@
 #ssh mini3 "crontab ~/ingest/scripts/crontab.txt"
 scp build/libs/ingest*SNAPSHOT.jar mini3:~/ingest/lib
 echo
-echo "Now go to mini3 and kill the Java process for this to take effect"
+echo "Killing old process"
+ssh mini3 killall -KILL java
 
