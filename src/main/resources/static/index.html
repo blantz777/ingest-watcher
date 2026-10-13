@@ -271,10 +271,15 @@
   };
   const DEFAULT_STALE_HOURS = 27; // daily feeds (+3h buffer) and anything unmapped
 
+  // Never-run sources (no timestamp) are not "stale" -- they are counted separately as "never run"
+  // so they can't inflate the "fresh" total. An unreadable timestamp ("unknown") can't be shown to
+  // be fresh, so it counts as stale.
   function isStale(iso, source) {
     if (!iso) return false;
+    const t = new Date(iso).getTime();
+    if (Number.isNaN(t)) return true;
     const hours = STALE_HOURS[source] ?? DEFAULT_STALE_HOURS;
-    return (Date.now() - new Date(iso).getTime()) > hours * 3600000;
+    return (Date.now() - t) > hours * 3600000;
   }
 
   function triggerBadge(trigger) {
@@ -397,12 +402,14 @@
         return;
       }
 
+      const neverCount = keys.filter(k => !data[k]).length;
       const staleCount = keys.filter(k => isStale(data[k], k)).length;
-      const freshCount = keys.length - staleCount;
+      const freshCount = keys.length - staleCount - neverCount;
       summary.innerHTML = `
         <div><span class="count">${keys.length}</span><span class="label">total sources</span></div>
         <div><span class="count" style="color:#22c55e">${freshCount}</span><span class="label">fresh</span></div>
         ${staleCount > 0 ? `<div><span class="count" style="color:#f59e0b">${staleCount}</span><span class="label">stale (overdue)</span></div>` : ''}
+        ${neverCount > 0 ? `<div><span class="count" style="color:#64748b">${neverCount}</span><span class="label">never run</span></div>` : ''}
       `;
 
       tbody.innerHTML = keys.map(source => {

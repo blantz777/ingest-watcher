@@ -2,9 +2,9 @@
 # Intended local times are shown in comments.
 #
 # Entries that used to share an exact timestamp are staggered a minute or two apart.
-# This isn't strictly required anymore -- FetchService now queues concurrent fetch
-# requests instead of dropping them -- but staggering keeps queue depth low and keeps
-# fetch-log timestamps easy to read.
+# This isn't strictly required anymore -- FetchService queues requests per lane and
+# ignores a source that is already queued or running -- but staggering keeps queue depth low
+# and keeps fetch-log timestamps easy to read.
 
 # News RSS -- every 4 hours
 0 */4 * * *  curl -s -X POST http://localhost:8081/ingest/fetch/npr

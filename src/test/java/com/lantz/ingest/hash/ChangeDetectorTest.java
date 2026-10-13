@@ -1,0 +1,77 @@
+package com.lantz.ingest.hash;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ChangeDetectorTest {
+
+  private final ChangeDetector detector = new ChangeDetector();
+
+  @TempDir Path dir;
+
+  @Test
+  void checkHasNoSideEffectsSoAnUncommittedFileStaysChanged() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "hello");
+
+    assertThat(detector.check(f).changed()).isTrue();
+    assertThat(dir.resolve("feed.xml.sha256")).doesNotExist();
+    // Simulates a failed ingest: nothing committed, so the next attempt must retry.
+    assertThat(detector.check(f).changed()).isTrue();
+  }
+
+  @Test
+  void committedHashSuppressesUntilContentChanges() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "v1");
+    ChangeDetector.Check first = detector.check(f);
+    detector.commit(f, first.hash());
+
+    assertThat(detector.check(f).changed()).isFalse();
+
+    Files.writeString(f, "v2");
+    ChangeDetector.Check second = detector.check(f);
+    assertThat(second.changed()).isTrue();
+    assertThat(second.hash()).isNotEqualTo(first.hash());
+  }
+
+  @Test
+  void commitRecordsTheHashThatWasCheckedNotWhateverIsOnDiskNow() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "v1");
+    ChangeDetector.Check checked = detector.check(f);
+
+    // File is rewritten while the (slow) ingest of v1 is still running.
+    Files.writeString(f, "v2");
+    detector.commit(f, checked.hash());
+
+    assertThat(detector.check(f).changed()).isTrue();
+  }
+
+  @Test
+  void commitLeavesNoTempFileAndIgnoresNullHash() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "x");
+    detector.commit(f, null);
+    assertThat(dir.resolve("feed.xml.sha256")).doesNotExist();
+
+    detector.commit(f, detector.check(f).hash());
+    try (Stream<Path> files = Files.list(dir)) {
+      assertThat(files.map(p -> p.getFileName().toString()))
+          .containsExactlyInAnyOrder("feed.xml", "feed.xml.sha256");
+    }
+  }
+
+  @Test
+  void unreadableFileIsTreatedAsChangedWithNoHashToCommit() {
+    ChangeDetector.Check check = detector.check(dir.resolve("missing.txt"));
+    assertThat(check.changed()).isTrue();
+    assertThat(check.hash()).isNull();
+  }
+}

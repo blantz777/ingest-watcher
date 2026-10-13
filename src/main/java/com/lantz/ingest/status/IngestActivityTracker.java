@@ -3,14 +3,17 @@ package com.lantz.ingest.status;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
 /**
- * Tracks the currently-processing file and a rolling log of recent ingest activity. Thread-safe:
- * active file uses AtomicReference; log is synchronized on the deque.
+ * Tracks the in-flight files and fetches and a rolling log of recent activity. Thread-safe: ingests
+ * and fetches can overlap (watcher, sweep, post-fetch ingest, manual runs, two fetch lanes), so
+ * each is tracked by its own key in a concurrent map and a finishing task only clears its own
+ * entry; the logs are synchronized on their deques.
  */
 @Component
 public class IngestActivityTracker {
@@ -72,9 +75,9 @@ public class IngestActivityTracker {
   public record FetchLogEntry(
       String source, Instant startedAt, Instant finishedAt, String status) {}
 
-  private final AtomicReference<ActiveFile> active = new AtomicReference<>();
+  private final ConcurrentHashMap<String, ActiveFile> active = new ConcurrentHashMap<>();
   private final Deque<LogEntry> log = new ArrayDeque<>();
-  private final AtomicReference<ActiveFetch> activeFetch = new AtomicReference<>();
+  private final ConcurrentHashMap<String, ActiveFetch> activeFetch = new ConcurrentHashMap<>();
   private final Deque<FetchLogEntry> fetchLog = new ArrayDeque<>();
 
   /**
@@ -87,7 +90,7 @@ public class IngestActivityTracker {
    *     "startup"})
    */
   public void started(String path, String source, String trigger) {
-    active.set(new ActiveFile(path, source, trigger, Instant.now()));
+    active.put(path, new ActiveFile(path, source, trigger, Instant.now()));
   }
 
   /**
@@ -106,7 +109,7 @@ public class IngestActivityTracker {
   @SuppressWarnings("PMD.UseObjectForClearerAPI")
   public void finished(
       String path, String source, String trigger, Instant startedAt, String status, int segments) {
-    active.compareAndSet(active.get(), null);
+    active.remove(path);
     if ("skipped".equals(status)) return;
     LogEntry entry =
         new LogEntry(path, source, trigger, startedAt, Instant.now(), status, segments);
@@ -123,7 +126,7 @@ public class IngestActivityTracker {
    * @param source the source name whose fetch script started
    */
   public void fetchStarted(String source) {
-    activeFetch.set(new ActiveFetch(source, "fetch", Instant.now()));
+    activeFetch.put(source, new ActiveFetch(source, "fetch", Instant.now()));
   }
 
   /**
@@ -135,7 +138,7 @@ public class IngestActivityTracker {
    * @param status outcome, e.g. {@code "ok"} or {@code "error:<exit code>"}
    */
   public void fetchFinished(String source, Instant startedAt, String status) {
-    activeFetch.compareAndSet(activeFetch.get(), null);
+    activeFetch.remove(source);
     FetchLogEntry entry = new FetchLogEntry(source, startedAt, Instant.now(), status);
     synchronized (fetchLog) {
       fetchLog.addFirst(entry);
@@ -144,21 +147,25 @@ public class IngestActivityTracker {
   }
 
   /**
-   * Currently-processing file, or null if idle.
+   * Currently-processing file, or null if idle. If several ingests overlap, the most recently
+   * started one is reported.
    *
    * @return the active file, or {@code null} if no ingest is in progress
    */
   public ActiveFile getActive() {
-    return active.get();
+    return active.values().stream().max(Comparator.comparing(ActiveFile::startedAt)).orElse(null);
   }
 
   /**
-   * Currently-running fetch, or null if idle.
+   * Currently-running fetch, or null if idle. If both fetch lanes are busy, the most recently
+   * started fetch is reported.
    *
    * @return the active fetch, or {@code null} if no fetch is in progress
    */
   public ActiveFetch getActiveFetch() {
-    return activeFetch.get();
+    return activeFetch.values().stream()
+        .max(Comparator.comparing(ActiveFetch::startedAt))
+        .orElse(null);
   }
 
   /**

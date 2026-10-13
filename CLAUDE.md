@@ -1,6 +1,6 @@
 # Ingest Watcher
 
-Spring Boot 3.x application running on `brian@10.0.1.252:8081`. Watches staging directories
+Spring Boot 3.x application running on `brian@10.0.1.248:8081` (mini3). Watches staging directories
 for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2, and upserts into
 Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
@@ -14,14 +14,14 @@ longer comparable in the shared collection.
 
 ```bash
 ./gradlew bootJar
-scp build/libs/ingest-watcher-*.jar brian@10.0.1.252:~/ingest/lib/
-scp scripts/feeds/*.sh brian@10.0.1.252:~/ingest/scripts/feeds/
-ssh brian@10.0.1.252 'chmod +x ~/ingest/scripts/feeds/*.sh && ~/ingest/scripts/run.sh'
+scp build/libs/ingest-watcher-*.jar brian@10.0.1.248:~/ingest/lib/
+scp scripts/feeds/*.sh brian@10.0.1.248:~/ingest/scripts/feeds/
+ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/feeds/*.sh && ~/ingest/scripts/run.sh'
 ```
 
 Deploy base scripts when changed:
 ```bash
-scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.252:~/ingest/scripts/
+scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.248:~/ingest/scripts/
 ```
 
 ## Server layout
@@ -50,8 +50,51 @@ scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.252:~/ingest/scri
 | `ingest.staging-dir` | `~/ingest/staging` | Root of watched staging directories |
 | `ingest.status-dir` | `~/ingest/status` | Where `.last_run` timestamp files are written |
 | `fetch.script-dir` | `~/ingest/scripts/feeds` | Directory scanned for per-feed trigger scripts |
+| `ingest.sweep-interval-minutes` | `15` | Catch-up sweep period; `0` disables (see "How files get ingested") |
+| `fetch.long-running-sources` | the HTTrack mirrors | Sources on the separate long-running fetch lane. **A new HTTrack mirror source must be added here** or it will share (and block) the RSS lane |
+| `fetch.timeout-seconds` | `1800` | Kill a quick-lane fetch (RSS curl) that runs longer than this |
+| `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host (port 6334) |
 | `qdrant.collection` | `documents` | Target Qdrant collection (384-dim cosine) |
+
+## How files get ingested
+
+Several independent paths feed the same ingest, because no single one is reliable (the JDK
+`WatchService` only sees directories that existed at startup, can overflow, and is polling-based
+on macOS):
+
+1. **Startup scan** — walks the whole staging tree once at boot (`trigger=startup`).
+2. **WatchService** — live `ENTRY_CREATE`/`ENTRY_MODIFY` events (`trigger=watcher`). Only events of
+   those two kinds are acted on (an `OVERFLOW` event has no path and triggers an immediate sweep);
+   a failure handling one event is logged and the loop continues.
+3. **Post-fetch ingest** — when a feed script exits 0, `FetchService` ingests the files that script
+   just wrote (`trigger=fetch`). This is what makes RSS and HTTrack output land even when no
+   file-system event arrives (e.g. HTTrack's new subdirectories).
+4. **Periodic sweep** — every `ingest.sweep-interval-minutes`, ingest anything modified since the
+   previous sweep (`trigger=sweep`; file times only, so an idle sweep is cheap). It also restarts
+   the poll-loop thread if it has died. This is the watchdog: nothing fetched can sit unprocessed
+   for longer than one sweep interval.
+5. **Manual** — `POST /ingest/run/{source}` / the UI (`trigger=manual`).
+
+All paths are safe to overlap: `IngestionService` serializes per file (striped locks) and skips
+content whose SHA-256 sidecar matches. The sidecar is written **only after a successful ingest**,
+so a failed ingest (e.g. Qdrant down) is retried rather than recorded as done.
+
+### Staging dir on another drive (symlink)
+
+`~/ingest/staging` may be a symlink (currently → `/Volumes/Shuttle/ingest/staging`). The app resolves
+it with `toRealPath()` at startup, because `Files.walk`/`walkFileTree` do **not** follow a symlink
+at the start path — unresolved, no per-source directory is watched and the startup scan does
+nothing, while manual runs (which start one level down) still work. If the drive is not mounted,
+startup fails with a clear "dangling symlink or unmounted volume" error and launchd's `KeepAlive`
+retries every 30s.
+
+### Fetch lanes
+
+Fetches run one at a time per lane: a quick lane (RSS) and a long-running lane (HTTrack mirrors,
+`fetch.long-running-sources`). A source already queued or running is not queued again (the API
+answers "already queued or running"), and every fetch has a timeout, so a hung script can't wedge a
+lane or build a backlog of duplicate requests.
 
 ## Crontab
 
@@ -87,29 +130,30 @@ Add `scripts/feeds/{source}.sh`. It must call one of the base scripts:
 #!/bin/bash
 ~/ingest/scripts/fetch-httrack.sh {source} "https://example.com/docs/" \
   -O ~/ingest/staging/{source} -r2 +*.html --mirror --robots=0
-# Trigger ingestion after fetch completes (WatchService only sees files in dirs registered at startup)
-curl -s -X POST http://localhost:8081/ingest/run/{source}
 ```
 
-> **WatchService limitation:** `StagingDirectoryWatcher` registers directories at startup only.
-> HTTrack creates subdirectories during mirroring that are never registered, so the WatchService
-> misses those files. The `curl …/ingest/run/{source}` line at the end of HTTrack feed scripts
-> is the fix — it triggers a full walk of the staged directory after the fetch completes.
-> RSS feeds write files directly into the top-level staging directory (already registered) so
-> they don't need the extra `run` call.
->
-> If you add a new feed source while ingest-watcher is running, **restart the app** so the new
-> staging directory is registered with WatchService. Or include the `run` call in the feed script
-> and rely on that exclusively.
+Don't add a `curl …/ingest/run/{source}` line: ingestion of the mirrored files is automatic (see
+below), and a trailing `curl` would also replace the script's exit status with `curl`'s, hiding a
+failed mirror from `FetchService`. Add the new source to `fetch.long-running-sources` instead.
 
-The base scripts write `~/ingest/status/{source}.last_run` on completion (success or error),
-which makes the source appear on the dashboard.
+> **WatchService limitation:** `StagingDirectoryWatcher` registers directories at startup only,
+> so HTTrack's mid-mirror subdirectories (and a brand-new source's directory) are never watched.
+> This is covered by the post-fetch ingest (runs when the script exits 0) and the periodic sweep,
+> so feed scripts need no explicit ingest call and a new source needs no app restart.
+
+The base scripts write `~/ingest/status/{source}.last_run` when they finish, which makes the
+source appear on the dashboard. `fetch-rss.sh` writes it only if the download succeeded (and moves
+the new `feed.xml` into place atomically, so a failed fetch keeps the previous good copy);
+`fetch-httrack.sh` writes it only if HTTrack logged "mirror complete" (HTTrack's exit code is 0
+even when the site is unreachable, so it can't be used), and otherwise exits 1. Link-level errors on
+a completed mirror are normal. The Java side also updates the timestamp after each successful
+ingest.
 
 ### 2. Make it executable and deploy
 
 ```bash
 chmod +x scripts/feeds/{source}.sh
-scp scripts/feeds/{source}.sh brian@10.0.1.252:~/ingest/scripts/feeds/
+scp scripts/feeds/{source}.sh brian@10.0.1.248:~/ingest/scripts/feeds/
 ```
 
 The dashboard picks up the new script immediately (no restart needed) — the source will
@@ -134,12 +178,14 @@ crontab ~/ingest/scripts/crontab.txt
 src/main/java/com/lantz/ingest/
 ├── IngestWatcherApplication.java
 ├── hash/
-│   └── ChangeDetector.java          SHA-256 sidecar; skips re-ingestion of unchanged files
+│   └── ChangeDetector.java          SHA-256 sidecar (check → ingest → commit); skips unchanged files
 ├── parser/
 │   └── DocumentParser.java          Apache Tika → plain text extraction
 ├── service/
-│   ├── FetchService.java            Runs feeds/{source}.sh async; updates activity tracker
-│   └── IngestionService.java        Embeds text chunks; upserts to Qdrant
+│   ├── FetchService.java            Runs feeds/{source}.sh async on two lanes (quick / long-running),
+│   │                                dedupes queued sources, enforces timeouts, then ingests the
+│   │                                fetched files; updates activity tracker
+│   └── IngestionService.java        Embeds text chunks; upserts to Qdrant; per-file striped locks
 ├── status/
 │   ├── IngestActivityTracker.java   Thread-safe active-file + active-fetch state + log
 │   ├── IngestStatusController.java  REST endpoints: /ingest/status, /ingest/activity,
@@ -147,9 +193,10 @@ src/main/java/com/lantz/ingest/
 │   │                                /ingest/run/{source}
 │   └── IngestStatusService.java     Writes {source}.last_run timestamp files
 └── watcher/
-    └── StagingDirectoryWatcher.java WatchService loop + runSource/initialScan (Files.walkFileTree
-        │                                with visitFileFailed returning CONTINUE — survives broken
-        │                                symlinks and race-deleted files without aborting the walk)
+    └── StagingDirectoryWatcher.java WatchService loop, startup scan, runSource, post-fetch
+                                     ingestRecentlyModified and the periodic sweep (all share
+                                     ingestTree: skips hts-cache/excluded subtrees, survives
+                                     unreadable and race-deleted files)
 ```
 
 ## API endpoints

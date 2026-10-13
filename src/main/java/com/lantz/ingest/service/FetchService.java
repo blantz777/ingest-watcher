@@ -1,21 +1,42 @@
 package com.lantz.ingest.service;
 
 import com.lantz.ingest.status.IngestActivityTracker;
+import com.lantz.ingest.watcher.StagingDirectoryWatcher;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * Runs per-source {@code feeds/{source}.sh} fetch scripts as background subprocesses, one at a
- * time, and reports progress through {@link IngestActivityTracker}.
+ * Runs per-source {@code feeds/{source}.sh} fetch scripts as background subprocesses and reports
+ * progress through {@link IngestActivityTracker}.
+ *
+ * <p>Fetches run on two single-thread lanes. Quick fetches (RSS) share one lane; sources named in
+ * {@code fetch.long-running-sources} (HTTrack mirrors that can take a day or more) get their own,
+ * so a long crawl cannot hold up the news feeds behind it. Within a lane fetches run one at a time.
+ * A source that is already queued or running is not queued again, so a stalled lane cannot build up
+ * a backlog of duplicate requests that all replay at once when it frees up. Every fetch has a
+ * timeout so one hung {@code curl} cannot wedge its lane forever.
+ *
+ * <p>When a script exits 0 the freshly written files are ingested immediately via {@link
+ * StagingDirectoryWatcher#ingestRecentlyModified}, rather than relying on a file-system event
+ * (which is lost for directories created after startup and can be missed or delayed on macOS).
  */
 @Service
 public class FetchService {
@@ -24,13 +45,32 @@ public class FetchService {
 
   private final Path scriptDir;
   private final IngestActivityTracker tracker;
-  private final ExecutorService executor =
-      Executors.newSingleThreadExecutor(
+  private final StagingDirectoryWatcher watcher;
+  private final Set<String> longRunning;
+  private final long quickTimeoutSeconds;
+  private final long longTimeoutSeconds;
+
+  private final ExecutorService quickLane = singleThreadLane("fetch-worker");
+  private final ExecutorService longLane = singleThreadLane("fetch-mirror-worker");
+  private final ScheduledExecutorService timeoutTimer =
+      Executors.newSingleThreadScheduledExecutor(
           r -> {
-            Thread t = new Thread(r, "fetch-worker");
+            Thread t = new Thread(r, "fetch-timeout");
             t.setDaemon(true);
             return t;
           });
+
+  /** Sources that are queued or running; guards against duplicate requests. */
+  private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
+
+  private static ExecutorService singleThreadLane(String threadName) {
+    return Executors.newSingleThreadExecutor(
+        r -> {
+          Thread t = new Thread(r, threadName);
+          t.setDaemon(true);
+          return t;
+        });
+  }
 
   /**
    * Creates the service.
@@ -38,12 +78,35 @@ public class FetchService {
    * @param scriptDir directory scanned for {@code {source}.sh} feed scripts, bound from {@code
    *     fetch.script-dir}
    * @param tracker activity tracker updated as fetches start and finish
+   * @param watcher used to ingest a source's freshly fetched files once its script succeeds
+   * @param longRunningSources comma-separated sources that run on the long-running lane, bound from
+   *     {@code fetch.long-running-sources}
+   * @param quickTimeoutSeconds timeout for quick-lane fetches, bound from {@code
+   *     fetch.timeout-seconds}; zero or negative disables it
+   * @param longTimeoutSeconds timeout for long-lane fetches, bound from {@code
+   *     fetch.long-timeout-seconds}; zero or negative disables it
    */
   public FetchService(
       @Value("${fetch.script-dir:${user.home}/ingest/scripts}") String scriptDir,
-      IngestActivityTracker tracker) {
+      IngestActivityTracker tracker,
+      StagingDirectoryWatcher watcher,
+      @Value(
+              "${fetch.long-running-sources:spring-docs,langchain4j-docs,baeldung,anthropic-doc,"
+                  + "qdrant-doc,spring-ai-docs,memory-alpha,wookieepedia,arrowverse,"
+                  + "marvel-database,imdb}")
+          String longRunningSources,
+      @Value("${fetch.timeout-seconds:1800}") long quickTimeoutSeconds,
+      @Value("${fetch.long-timeout-seconds:259200}") long longTimeoutSeconds) {
     this.scriptDir = Path.of(scriptDir);
     this.tracker = tracker;
+    this.watcher = watcher;
+    this.longRunning =
+        Arrays.stream(longRunningSources.split(","))
+            .map(String::strip)
+            .filter(s -> !s.isEmpty())
+            .collect(Collectors.toUnmodifiableSet());
+    this.quickTimeoutSeconds = quickTimeoutSeconds;
+    this.longTimeoutSeconds = longTimeoutSeconds;
   }
 
   /**
@@ -77,14 +140,34 @@ public class FetchService {
   }
 
   /**
-   * Queues fetch-{source}.sh to run asynchronously. Returns immediately. Fetches run one at a time
-   * on a single background thread, so a request made while another source is fetching is queued
-   * rather than dropped. Progress is visible via IngestActivityTracker.
+   * Queues {@code feeds/{source}.sh} to run asynchronously and returns immediately. Progress is
+   * visible via IngestActivityTracker.
    *
    * @param source the source name whose script should be run
+   * @return {@code true} if the fetch was queued; {@code false} if that source is already queued or
+   *     running, in which case nothing is added
    */
-  public void fetchAsync(String source) {
-    executor.submit(() -> fetch(source));
+  public boolean fetchAsync(String source) {
+    if (!inFlight.add(source)) {
+      log.info(
+          "FetchService: '{}' is already queued or running; ignoring duplicate request", source);
+      return false;
+    }
+    ExecutorService lane = longRunning.contains(source) ? longLane : quickLane;
+    try {
+      lane.execute(
+          () -> {
+            try {
+              fetch(source);
+            } finally {
+              inFlight.remove(source);
+            }
+          });
+    } catch (RejectedExecutionException e) {
+      inFlight.remove(source);
+      throw e;
+    }
+    return true;
   }
 
   private void fetch(String source) {
@@ -98,28 +181,75 @@ public class FetchService {
     tracker.fetchStarted(source);
     log.info("FetchService: starting fetch for '{}' via {}", source, script);
 
+    boolean succeeded = false;
     try {
       ProcessBuilder pb =
           new ProcessBuilder("/bin/bash", script.toString()).redirectErrorStream(true);
       pb.environment().put("SOURCE", source);
       Process process = pb.start();
 
-      try (BufferedReader reader =
-          new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-        String line;
-        while ((line = reader.readLine()) != null) {
-          log.info("FetchService [{}]: {}", source, line);
+      long timeoutSeconds = longRunning.contains(source) ? longTimeoutSeconds : quickTimeoutSeconds;
+      AtomicBoolean timedOut = new AtomicBoolean();
+      ScheduledFuture<?> watchdog = null;
+      if (timeoutSeconds > 0) {
+        watchdog =
+            timeoutTimer.schedule(
+                () -> {
+                  timedOut.set(true);
+                  log.error(
+                      "FetchService: fetch for '{}' exceeded {}s; killing it",
+                      source,
+                      timeoutSeconds);
+                  killTree(process);
+                },
+                timeoutSeconds,
+                TimeUnit.SECONDS);
+      }
+
+      int exit;
+      try {
+        try (BufferedReader reader =
+            new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+          String line;
+          while ((line = reader.readLine()) != null) {
+            log.info("FetchService [{}]: {}", source, line);
+          }
+        }
+        exit = process.waitFor();
+      } finally {
+        if (watchdog != null) {
+          watchdog.cancel(false);
         }
       }
 
-      int exit = process.waitFor();
-      String status = exit == 0 ? "ok" : "error:" + exit;
+      String status = timedOut.get() ? "timeout" : exit == 0 ? "ok" : "error:" + exit;
       log.info("FetchService: fetch for '{}' completed with exit code {}", source, exit);
       tracker.fetchFinished(source, startedAt, status);
+      succeeded = exit == 0 && !timedOut.get();
 
     } catch (Exception e) {
       log.error("FetchService: fetch for '{}' failed -- {}", source, e.getMessage());
       tracker.fetchFinished(source, startedAt, "error");
+    }
+
+    if (succeeded) {
+      ingestFetched(source, startedAt);
+    }
+  }
+
+  /** Kills the script and everything it spawned (curl, httrack, ...). */
+  private static void killTree(Process process) {
+    process.descendants().forEach(ProcessHandle::destroyForcibly);
+    process.destroyForcibly();
+  }
+
+  private void ingestFetched(String source, Instant startedAt) {
+    try {
+      int count = watcher.ingestRecentlyModified(source, startedAt);
+      log.info("FetchService: post-fetch ingest for '{}' processed {} files", source, count);
+    } catch (Exception e) {
+      // The periodic sweep will pick these files up; don't let this fail the fetch bookkeeping.
+      log.warn("FetchService: post-fetch ingest for '{}' failed -- {}", source, e.getMessage());
     }
   }
 }

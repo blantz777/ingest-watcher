@@ -22,8 +22,10 @@ import java.io.Reader;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -65,6 +67,7 @@ public class IngestionService {
    * @param apiKey optional Qdrant API key, bound from {@code qdrant.api-key}; blank disables
    *     API-key auth
    */
+  @Autowired
   public IngestionService(
       DocumentParser parser,
       ChangeDetector changeDetector,
@@ -74,17 +77,31 @@ public class IngestionService {
       @Value("${qdrant.port}") int port,
       @Value("${qdrant.collection}") String collection,
       @Value("${qdrant.api-key:}") String apiKey) {
+    this(
+        parser,
+        changeDetector,
+        tracker,
+        meterRegistry,
+        new AllMiniLmL6V2EmbeddingModel(),
+        qdrantStore(host, port, collection, apiKey));
+  }
+
+  /**
+   * Creates the service from already-built collaborators. Used by the public constructor and by
+   * tests, which substitute a fake embedding model and store.
+   */
+  IngestionService(
+      DocumentParser parser,
+      ChangeDetector changeDetector,
+      IngestActivityTracker tracker,
+      MeterRegistry meterRegistry,
+      EmbeddingModel embeddingModel,
+      EmbeddingStore<TextSegment> store) {
     this.parser = parser;
     this.changeDetector = changeDetector;
     this.tracker = tracker;
-    this.embeddingModel = new AllMiniLmL6V2EmbeddingModel();
-    QdrantGrpcClient.Builder grpcBuilder = QdrantGrpcClient.newBuilder(host, port, false, false);
-    if (apiKey != null && !apiKey.isBlank()) {
-      grpcBuilder.withApiKey(apiKey);
-    }
-    QdrantClient qdrantClient = new QdrantClient(grpcBuilder.build());
-    this.store =
-        QdrantEmbeddingStore.builder().client(qdrantClient).collectionName(collection).build();
+    this.embeddingModel = embeddingModel;
+    this.store = store;
     this.splitter = DocumentSplitters.recursive(2048, 256);
 
     this.filesIngested = meterRegistry.counter("ingest.files.ingested");
@@ -94,8 +111,35 @@ public class IngestionService {
     this.embeddingTimer = meterRegistry.timer("ingest.embedding.duration");
   }
 
+  private static EmbeddingStore<TextSegment> qdrantStore(
+      String host, int port, String collection, String apiKey) {
+    QdrantGrpcClient.Builder grpcBuilder = QdrantGrpcClient.newBuilder(host, port, false, false);
+    if (apiKey != null && !apiKey.isBlank()) {
+      grpcBuilder.withApiKey(apiKey);
+    }
+    QdrantClient qdrantClient = new QdrantClient(grpcBuilder.build());
+    return QdrantEmbeddingStore.builder().client(qdrantClient).collectionName(collection).build();
+  }
+
   private static final int CHUNK_SIZE = 1_000_000;
   private static final int MIN_TEXT_LENGTH = 500;
+  private static final int LOCK_STRIPES = 64;
+
+  /**
+   * Striped per-file locks. The watcher thread, the periodic sweep, the post-fetch ingest and
+   * manual UI runs can all reach the same file at once; without this they would each see it as
+   * changed and write duplicate segments to Qdrant. Striping (rather than one lock per path or one
+   * global lock) bounds memory and keeps a long wiki-page ingest from blocking unrelated files.
+   */
+  private final ReentrantLock[] fileLocks = newLocks();
+
+  private static ReentrantLock[] newLocks() {
+    ReentrantLock[] locks = new ReentrantLock[LOCK_STRIPES];
+    for (int i = 0; i < locks.length; i++) {
+      locks[i] = new ReentrantLock();
+    }
+    return locks;
+  }
 
   /**
    * Ingest triggered by file-system watcher.
@@ -114,7 +158,20 @@ public class IngestionService {
    *     "startup"}); recorded on the activity tracker and Qdrant segment metadata
    */
   public void ingest(Path file, String trigger) {
-    if (!changeDetector.hasChanged(file)) {
+    ReentrantLock lock = fileLocks[Math.floorMod(file.hashCode(), LOCK_STRIPES)];
+    lock.lock();
+    try {
+      ingestLocked(file, trigger);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void ingestLocked(Path file, String trigger) {
+    // Checked under the file lock, so a caller that waited here sees the winner's committed hash
+    // and skips instead of ingesting the same content again.
+    ChangeDetector.Check check = changeDetector.check(file);
+    if (!check.changed()) {
       log.debug("IngestionService: skipping unchanged file {}", file);
       filesSkipped.increment();
       return;
@@ -137,6 +194,9 @@ public class IngestionService {
         if (totalChars < MIN_TEXT_LENGTH && read < CHUNK_SIZE) {
           log.debug("IngestionService: skipping short file ({} chars) {}", totalChars, file);
           filesSkipped.increment();
+          // Too-short is a deterministic outcome for this content; remember it so it isn't
+          // re-parsed on every startup scan.
+          changeDetector.commit(file, check.hash());
           tracker.finished(filePath, source, trigger, startedAt, "skipped", 0);
           return;
         }
@@ -171,6 +231,9 @@ public class IngestionService {
       tracker.finished(filePath, source, trigger, startedAt, "empty", 0);
       return;
     }
+    // Only now is the content durably in Qdrant. A failed or empty ingest leaves the sidecar
+    // alone so the next sweep/startup/manual run retries it instead of skipping it as "done".
+    changeDetector.commit(file, check.hash());
     filesIngested.increment();
     log.info("IngestionService: ingested {} segments from {}", totalSegments, file);
     tracker.finished(filePath, source, trigger, startedAt, "ok", totalSegments);

@@ -2,9 +2,10 @@ package com.lantz.ingest.status;
 
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +22,7 @@ public class IngestStatusService {
   private static final Logger log = LoggerFactory.getLogger(IngestStatusService.class);
 
   private final Path statusDir;
+  private final Object writeLock = new Object();
 
   /**
    * Creates the service.
@@ -44,18 +46,28 @@ public class IngestStatusService {
   }
 
   /**
-   * Call after successfully ingesting a file to record the source's last-run timestamp.
+   * Call after successfully ingesting a file to record the source's last-run timestamp. Ingests now
+   * overlap (watcher, sweep, post-fetch, manual), so the write is serialized and replaced
+   * atomically; the dashboard never reads a truncated or half-written timestamp.
    *
    * @param source the source name whose {@code .last_run} file should be updated to now
    */
   public void recordRun(String source) {
+    synchronized (writeLock) {
+      writeStatus(source);
+    }
+  }
+
+  private void writeStatus(String source) {
+    Path file = statusDir.resolve(source + ".last_run");
+    Path tmp = statusDir.resolve(source + ".last_run.tmp");
     try {
-      Path file = statusDir.resolve(source + ".last_run");
-      Files.writeString(
-          file,
-          Instant.now().toString(),
-          StandardOpenOption.CREATE,
-          StandardOpenOption.TRUNCATE_EXISTING);
+      Files.writeString(tmp, Instant.now().toString());
+      try {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException e) {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
     } catch (IOException e) {
       log.warn(
           "IngestStatusService: failed to write status for '{}' -- {}", source, e.getMessage());
