@@ -3,6 +3,7 @@ package com.lantz.ingest.service;
 import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.parser.DocumentParser;
 import com.lantz.ingest.status.IngestActivityTracker;
+import com.lantz.ingest.store.ChunkStore;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
@@ -11,17 +12,23 @@ import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel;
-import dev.langchain4j.store.embedding.EmbeddingStore;
-import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import io.qdrant.client.QdrantClient;
-import io.qdrant.client.QdrantGrpcClient;
+import jakarta.annotation.PostConstruct;
+import java.io.IOException;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +41,13 @@ import org.springframework.stereotype.Service;
  * AllMiniLM-L6-v2, and upserts the resulting vectors into Qdrant. Skips files whose content is
  * unchanged since the last run (via {@link ChangeDetector}) and reports progress through {@link
  * IngestActivityTracker}.
+ *
+ * <p>Each document is keyed by its path relative to the staging root. Re-ingesting a changed file
+ * first deletes every chunk stored under that path, and chunk ids are derived from {@code
+ * path#chunkIndex}, so a document is only ever stored once, however often it is re-fetched. A chunk
+ * whose exact text is already stored for another document (site boilerplate, mirrored copies) is
+ * not stored again. The trade-off: if the document that owns such a chunk later changes or
+ * disappears, the other documents only regain that chunk when they are themselves re-ingested.
  */
 @Service
 public class IngestionService {
@@ -44,28 +58,27 @@ public class IngestionService {
   private final ChangeDetector changeDetector;
   private final IngestActivityTracker tracker;
   private final EmbeddingModel embeddingModel;
-  private final EmbeddingStore<TextSegment> store;
+  private final ChunkStore store;
+  private final Path stagingRoot;
   private final DocumentSplitter splitter;
 
   private final Counter filesIngested;
   private final Counter filesSkipped;
   private final Counter segmentsUpserted;
+  private final Counter segmentsDeduplicated;
   private final Counter ingestErrors;
   private final Timer embeddingTimer;
 
   /**
-   * Creates the service, initializing the embedding model, splitter, Qdrant client, and Micrometer
-   * counters/timer used to track ingestion outcomes.
+   * Creates the service with the AllMiniLM-L6-v2 embedding model.
    *
    * @param parser extracts plain text from staged files
    * @param changeDetector determines whether a file needs re-ingesting
    * @param tracker activity tracker updated as ingests start and finish
    * @param meterRegistry registry used to create the ingest counters and embedding timer
-   * @param host Qdrant gRPC host, bound from {@code qdrant.host}
-   * @param port Qdrant gRPC port, bound from {@code qdrant.port}
-   * @param collection target Qdrant collection name, bound from {@code qdrant.collection}
-   * @param apiKey optional Qdrant API key, bound from {@code qdrant.api-key}; blank disables
-   *     API-key auth
+   * @param store Qdrant chunk store
+   * @param stagingDir staging root, bound from {@code ingest.staging-dir}; document paths are
+   *     recorded relative to it
    */
   @Autowired
   public IngestionService(
@@ -73,17 +86,16 @@ public class IngestionService {
       ChangeDetector changeDetector,
       IngestActivityTracker tracker,
       MeterRegistry meterRegistry,
-      @Value("${qdrant.host}") String host,
-      @Value("${qdrant.port}") int port,
-      @Value("${qdrant.collection}") String collection,
-      @Value("${qdrant.api-key:}") String apiKey) {
+      ChunkStore store,
+      @Value("${ingest.staging-dir}") String stagingDir) {
     this(
         parser,
         changeDetector,
         tracker,
         meterRegistry,
         new AllMiniLmL6V2EmbeddingModel(),
-        qdrantStore(host, port, collection, apiKey));
+        store,
+        Path.of(stagingDir));
   }
 
   /**
@@ -96,29 +108,67 @@ public class IngestionService {
       IngestActivityTracker tracker,
       MeterRegistry meterRegistry,
       EmbeddingModel embeddingModel,
-      EmbeddingStore<TextSegment> store) {
+      ChunkStore store,
+      Path stagingDir) {
     this.parser = parser;
     this.changeDetector = changeDetector;
     this.tracker = tracker;
     this.embeddingModel = embeddingModel;
     this.store = store;
+    this.stagingRoot = realOrAbsolute(stagingDir);
     this.splitter = DocumentSplitters.recursive(2048, 256);
 
     this.filesIngested = meterRegistry.counter("ingest.files.ingested");
     this.filesSkipped = meterRegistry.counter("ingest.files.skipped");
     this.segmentsUpserted = meterRegistry.counter("ingest.segments.upserted");
+    this.segmentsDeduplicated = meterRegistry.counter("ingest.segments.deduplicated");
     this.ingestErrors = meterRegistry.counter("ingest.errors");
     this.embeddingTimer = meterRegistry.timer("ingest.embedding.duration");
   }
 
-  private static EmbeddingStore<TextSegment> qdrantStore(
-      String host, int port, String collection, String apiKey) {
-    QdrantGrpcClient.Builder grpcBuilder = QdrantGrpcClient.newBuilder(host, port, false, false);
-    if (apiKey != null && !apiKey.isBlank()) {
-      grpcBuilder.withApiKey(apiKey);
+  /**
+   * Creates the target collection and its payload indexes if they are missing. A failure is logged
+   * rather than thrown so the app still starts; ingests then fail (and are retried) until Qdrant is
+   * reachable.
+   */
+  @PostConstruct
+  public void ensureCollection() {
+    try {
+      store.ensureCollection(embeddingModel.dimension());
+    } catch (Exception e) {
+      log.error("IngestionService: could not prepare Qdrant collection -- {}", e.getMessage());
     }
-    QdrantClient qdrantClient = new QdrantClient(grpcBuilder.build());
-    return QdrantEmbeddingStore.builder().client(qdrantClient).collectionName(collection).build();
+  }
+
+  private static Path realOrAbsolute(Path p) {
+    try {
+      return p.toRealPath();
+    } catch (IOException e) {
+      return p.toAbsolutePath().normalize();
+    }
+  }
+
+  /** Path of {@code file} relative to the staging root, with {@code /} separators. */
+  private String relativePath(Path file) {
+    Path abs = file.toAbsolutePath().normalize();
+    if (!abs.startsWith(stagingRoot)) abs = realOrAbsolute(file);
+    Path rel = abs.startsWith(stagingRoot) ? stagingRoot.relativize(abs) : abs;
+    return rel.toString().replace('\\', '/');
+  }
+
+  /** Point id for chunk {@code index} of the document at {@code path}. */
+  static String chunkId(String path, int index) {
+    return UUID.nameUUIDFromBytes((path + "#" + index).getBytes(StandardCharsets.UTF_8)).toString();
+  }
+
+  private static String sha256(String text) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private static final int CHUNK_SIZE = 1_000_000;
@@ -176,15 +226,21 @@ public class IngestionService {
       filesSkipped.increment();
       return;
     }
-    String source = file.getParent().getFileName().toString();
+    String path = relativePath(file);
+    int slash = path.indexOf('/');
+    String source = slash > 0 ? path.substring(0, slash) : "root";
     String fileName = file.getFileName().toString();
     String filePath = file.toString();
     Instant startedAt = Instant.now();
     tracker.started(filePath, source, trigger);
 
-    int totalSegments = 0;
+    int chunkIndex = 0;
+    int written = 0;
     int totalChars = 0;
+    Set<String> seenInFile = new HashSet<>();
     try (Reader reader = parser.streamingReader(file)) {
+      // The previous version of this document (if any) is replaced, not appended to.
+      store.deleteByPath(path);
       char[] buf = new char[CHUNK_SIZE];
       String leftover = "";
       int read;
@@ -201,31 +257,60 @@ public class IngestionService {
           return;
         }
         leftover = chunk.length() > 256 ? chunk.substring(chunk.length() - 256) : chunk;
-        List<TextSegment> segments =
-            splitter.split(Document.from(chunk)).stream()
-                .map(
-                    seg ->
-                        TextSegment.from(
-                            seg.text(),
-                            new Metadata()
-                                .put("source", source)
-                                .put("file", fileName)
-                                .put("ingested_at", Instant.now().toString())))
-                .toList();
+
+        List<String> ids = new ArrayList<>();
+        List<String> hashes = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        List<Integer> indexes = new ArrayList<>();
+        for (TextSegment seg : splitter.split(Document.from(chunk))) {
+          int index = chunkIndex++;
+          String hash = sha256(seg.text());
+          if (!seenInFile.add(hash)) continue;
+          ids.add(chunkId(path, index));
+          hashes.add(hash);
+          texts.add(seg.text());
+          indexes.add(index);
+        }
+        Set<String> stored = store.existingTextHashes(hashes, path);
+        List<String> keepIds = new ArrayList<>();
+        List<TextSegment> segments = new ArrayList<>();
+        String now = Instant.now().toString();
+        for (int k = 0; k < ids.size(); k++) {
+          if (stored.contains(hashes.get(k))) continue;
+          keepIds.add(ids.get(k));
+          segments.add(
+              TextSegment.from(
+                  texts.get(k),
+                  new Metadata()
+                      .put(ChunkStore.SOURCE, source)
+                      .put(ChunkStore.PATH, path)
+                      .put("file", fileName)
+                      .put("doc_hash", check.hash() == null ? "" : check.hash())
+                      .put(ChunkStore.TEXT_HASH, hashes.get(k))
+                      .put("chunk_index", indexes.get(k))
+                      .put("ingested_at", now)));
+        }
+        segmentsDeduplicated.increment(ids.size() - segments.size());
         if (segments.isEmpty()) continue;
         List<Embedding> embeddings =
             embeddingTimer.recordCallable(() -> embeddingModel.embedAll(segments).content());
-        store.addAll(embeddings, segments);
-        totalSegments += segments.size();
+        store.upsert(keepIds, embeddings, segments);
+        written += segments.size();
         segmentsUpserted.increment(segments.size());
       }
     } catch (Exception e) {
       log.error("IngestionService: failed to ingest {} -- {}", file, e.getMessage());
+      // Don't leave a half-written document behind; the retry rewrites it from scratch.
+      try {
+        store.deleteByPath(path);
+      } catch (Exception cleanup) {
+        log.warn("IngestionService: could not clean up {} -- {}", path, cleanup.getMessage());
+      }
       ingestErrors.increment();
       tracker.finished(filePath, source, trigger, startedAt, "error", 0);
       return;
     }
-    if (totalSegments == 0) {
+    if (chunkIndex == 0) {
       log.warn("IngestionService: no text extracted from {}", file);
       ingestErrors.increment();
       tracker.finished(filePath, source, trigger, startedAt, "empty", 0);
@@ -235,7 +320,12 @@ public class IngestionService {
     // alone so the next sweep/startup/manual run retries it instead of skipping it as "done".
     changeDetector.commit(file, check.hash());
     filesIngested.increment();
-    log.info("IngestionService: ingested {} segments from {}", totalSegments, file);
-    tracker.finished(filePath, source, trigger, startedAt, "ok", totalSegments);
+    log.info(
+        "IngestionService: ingested {} of {} segments from {} ({} already stored)",
+        written,
+        chunkIndex,
+        path,
+        chunkIndex - written);
+    tracker.finished(filePath, source, trigger, startedAt, "ok", written);
   }
 }

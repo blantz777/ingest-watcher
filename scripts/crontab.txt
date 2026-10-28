@@ -45,8 +45,13 @@
 20 6 * * 0   curl -s -X POST http://localhost:8081/ingest/fetch/qdrant-doc
 25 6 * * 0   curl -s -X POST http://localhost:8081/ingest/fetch/spring-ai-docs
 
-# Fandom wikis -- monthly 1st 3am local (07:00 UTC)
+# Fandom wikis -- monthly 1st 3am local (07:00 UTC). memory-alpha, wookieepedia and marvel-database
+# check their database dump (fetch-wikidump.sh: one HEAD request; download + convert only when Fandom
+# has published a new dump).
 0 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/memory-alpha
 2 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/wookieepedia
-4 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/arrowverse
 6 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/marvel-database
+# arrowverse: not scheduled (2026-10-27). Its wiki is effectively frozen and its dump archived, so the
+# existing HTTrack pages stay as they are; uncomment to re-crawl monthly, or use the dashboard's
+# Fetch button for a one-off run.
+#4 7 1 * *    curl -s -X POST http://localhost:8081/ingest/fetch/arrowverse

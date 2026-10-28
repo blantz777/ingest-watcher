@@ -11,6 +11,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +23,10 @@ import org.springframework.stereotype.Component;
  * hashes the file and compares it to the sidecar without touching it, and {@link #commit} records
  * the hash only after the caller has successfully ingested the content that hash was computed from.
  * Callers must serialize check/ingest/commit per file (see {@code IngestionService}).
+ *
+ * <p>The sidecar records the target collection alongside the hash ({@code <collection> <sha256>}),
+ * so pointing the app at a new collection makes every file look changed and the whole staging tree
+ * is re-ingested into it. Old bare-hash sidecars never match a tagged one.
  */
 @Component
 public class ChangeDetector {
@@ -37,8 +43,27 @@ public class ChangeDetector {
    */
   public record Check(boolean changed, String hash) {}
 
-  /** Creates the detector. No state is held beyond the sidecar files on disk. */
-  public ChangeDetector() {}
+  private final String collection;
+
+  /** Creates a detector that records bare hashes (no collection tag). Used by tests. */
+  public ChangeDetector() {
+    this("");
+  }
+
+  /**
+   * Creates the detector. No state is held beyond the sidecar files on disk.
+   *
+   * @param collection target Qdrant collection, bound from {@code qdrant.collection}; recorded in
+   *     each sidecar so a different collection triggers re-ingestion
+   */
+  @Autowired
+  public ChangeDetector(@Value("${qdrant.collection}") String collection) {
+    this.collection = collection;
+  }
+
+  private String recorded(String hash) {
+    return collection.isEmpty() ? hash : collection + " " + hash;
+  }
 
   /**
    * Computes the current SHA-256 hash of {@code file} and compares it to the hash recorded in its
@@ -54,7 +79,7 @@ public class ChangeDetector {
     Path sidecar = sidecarFor(file);
     try {
       String current = sha256(file);
-      if (Files.exists(sidecar) && Files.readString(sidecar).strip().equals(current)) {
+      if (Files.exists(sidecar) && Files.readString(sidecar).strip().equals(recorded(current))) {
         return new Check(false, current);
       }
       return new Check(true, current);
@@ -76,7 +101,7 @@ public class ChangeDetector {
     Path sidecar = sidecarFor(file);
     Path tmp = file.resolveSibling(file.getFileName() + ".sha256.tmp");
     try {
-      Files.writeString(tmp, hash);
+      Files.writeString(tmp, recorded(hash));
       try {
         Files.move(
             tmp, sidecar, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

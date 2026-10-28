@@ -50,7 +50,7 @@ repositories {
 
 dependencyManagement {
     imports {
-        mavenBom "dev.langchain4j:langchain4j-bom:1.20.0"
+        mavenBom "dev.langchain4j:langchain4j-bom:1.21.0"
     }
 }
 
@@ -64,6 +64,7 @@ dependencies {
     implementation 'org.apache.tika:tika-core:2.9.2'
     implementation 'org.apache.tika:tika-parsers-standard-package:2.9.2'
     implementation 'com.rometools:rome:2.1.0'
+    implementation 'org.jsoup:jsoup:1.20.1'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }

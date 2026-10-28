@@ -156,4 +156,16 @@ class StagingDirectoryWatcherTest {
     newWatcher(p[1], 0).start();
     assertThat(watcher.ingestRecentlyModified("nope", Instant.now())).isZero();
   }
+
+  @Test
+  void httrackQueryVariantIsSkippedOnlyWhenItsBasePageExists() throws IOException {
+    Path wiki = Files.createDirectories(tmp.resolve("wiki"));
+    Path variant = Files.writeString(wiki.resolve("Han_Solo3e7e.html"), "x");
+    Path orphan = Files.writeString(wiki.resolve("Decade.html"), "x");
+
+    assertThat(StagingDirectoryWatcher.isHttrackVariant(variant)).isFalse();
+    Files.writeString(wiki.resolve("Han_Solo.html"), "x");
+    assertThat(StagingDirectoryWatcher.isHttrackVariant(variant)).isTrue();
+    assertThat(StagingDirectoryWatcher.isHttrackVariant(orphan)).isFalse();
+  }
 }

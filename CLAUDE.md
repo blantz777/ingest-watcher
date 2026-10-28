@@ -4,9 +4,9 @@ Spring Boot 3.x application running on `brian@10.0.1.248:8081` (mini3). Watches 
 for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2, and upserts into
 Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
-Uses LangChain4j BOM `1.20.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
+Uses LangChain4j BOM `1.21.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
 only — no chat model, no MCP). Keep this in step with Ai-router's LangChain4j version: both write
-to the same Qdrant `documents` collection via the same `AllMiniLmL6V2EmbeddingModel`, and a version
+to the Qdrant collection Ai-router reads via the same `AllMiniLmL6V2EmbeddingModel`, and a version
 drift between the two embedding models is a real (if unlikely) risk of producing vectors that are no
 longer comparable in the shared collection.
 
@@ -55,7 +55,7 @@ scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.248:~/ingest/scri
 | `fetch.timeout-seconds` | `1800` | Kill a quick-lane fetch (RSS curl) that runs longer than this |
 | `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host (port 6334) |
-| `qdrant.collection` | `documents` | Target Qdrant collection (384-dim cosine) |
+| `qdrant.collection` | `documents_v2` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection |
 
 ## How files get ingested
 
@@ -77,8 +77,38 @@ on macOS):
 5. **Manual** — `POST /ingest/run/{source}` / the UI (`trigger=manual`).
 
 All paths are safe to overlap: `IngestionService` serializes per file (striped locks) and skips
-content whose SHA-256 sidecar matches. The sidecar is written **only after a successful ingest**,
-so a failed ingest (e.g. Qdrant down) is retried rather than recorded as done.
+content whose SHA-256 sidecar matches (see "Document identity and dedupe"). The sidecar is
+written **only after a successful ingest**, so a failed ingest (e.g. Qdrant down) is retried
+rather than recorded as done.
+
+### Document identity and dedupe
+
+Each staged file is one document, keyed by its path relative to the staging root (payload `path`,
+e.g. `wookieepedia/fandom.com/wiki/Han_Solo.html`); `source` is the top-level staging directory.
+On a changed file `IngestionService` first deletes every point with that `path`, then upserts
+chunks under ids derived from `path#chunkIndex`, so a re-fetched page replaces its old chunks
+instead of adding a new copy. A failed ingest deletes whatever it had written.
+
+A chunk whose exact text (`text_hash`, SHA-256) is already stored for another document is not
+written again (metric `ingest.segments.deduplicated`). Trade-off: if the document that owns such a
+chunk changes, other documents regain it only when they are re-ingested themselves.
+
+HTML is reduced to the article body before chunking (`DocumentParser`: MediaWiki
+`div.mw-parser-output`, else `main`/`article`, with nav/header/footer/TOC/nav boxes removed).
+HTTrack query-variant files (`<name><4 hex>.html` next to `<name>.html`) are skipped by the watcher.
+
+`ChunkStore.ensureCollection` runs at startup. It creates the collection if it is missing
+(vectors on disk, int8 scalar quantization kept in RAM, 4 segments) and keyword payload indexes on
+`path`, `text_hash` and `source`. Delete-by-path and the dedupe lookup depend on these indexes.
+
+Before this scheme, the old `documents` collection grew to 31M points, about 70–80% of them
+duplicates: wiki chrome repeated on every page, HTTrack variants, and a full copy per re-crawl.
+Searching it became disk-bound, taking 45–60 s per query. Don't point this app back at
+`documents`; its points have no `path` to delete by.
+
+The sidecar (`<file>.sha256`) holds `<collection> <sha256>`. Sidecars written before this change
+(bare hash) or for another collection don't match, so the first start against a new collection
+re-ingests everything.
 
 ### Staging dir on another drive (symlink)
 
@@ -96,6 +126,53 @@ Fetches run one at a time per lane: a quick lane (RSS) and a long-running lane (
 answers "already queued or running"), and every fetch has a timeout, so a hung script can't wedge a
 lane or build a backlog of duplicate requests.
 
+## Wiki sources: Fandom database dumps
+
+`memory-alpha`, `wookieepedia` and `marvel-database` come from each wiki's **"Current pages" XML
+dump** (linked from `https://<wiki>.fandom.com/wiki/Special:Statistics`), not from HTTrack. As of
+2026-10 Fandom answered the HTTrack crawler with 403s (Memory Alpha's Oct 1 run: 258 of 261 links
+refused), and the 3-link-deep crawl had only ever reached part of each wiki — about half of Memory
+Alpha's pages (e.g. `IDIC`) had dropped out of staging. `arrowverse` stays on its existing HTTrack pages
+for good: the wiki is effectively frozen and its dump (2025-10-26) is archived in S3 Glacier
+(`DEEP_ARCHIVE`, 403 on download). It is not scheduled; `feeds/arrowverse.sh` keeps the crawl for a
+manual run and notes the dump-based alternative.
+
+**How updates arrive.** Each wiki's dump always lives at the same URL
+(`https://s3.amazonaws.com/wikia_xml_dumps/<x>/<xx>/<dbname>_pages_current.xml.7z`, in the feed
+scripts); a new dump overwrites the file. `scripts/fetch-wikidump.sh <source> <url>` (run by the
+monthly crontab entry via `FetchService`, long-running lane) does a HEAD request and stops if the
+ETag matches the last one it converted (`~/ingest/wikidump/<source>/etag`); otherwise it downloads
+the dump there and runs the converter into `~/ingest/staging/<source>` with `--prune`. Dumps are
+generated on request, not on a schedule, so most monthly runs are no-ops.
+
+`scripts/wikidump/convert_dump.py` turns a dump into one Markdown file per article:
+
+- Output: `<source>/<Title>.md` per article (namespace 0, no redirects or stubs) — `# Title`, then
+  infobox facts as `Field: value` lines, then the text with Markdown headings. Tika reads `.md` as
+  plain text (`DocumentParserTest`).
+- Only changed articles are rewritten, so a newer dump re-ingests just those; `--prune` deletes
+  articles that are gone from the dump (their chunks are dropped on re-ingest).
+- `.7z` dumps are extracted to a temp file and streamed, so dump size isn't limited by memory.
+- Tests: `cd scripts/wikidump && python -m unittest`.
+
+One-time setup on mini3 (the script expects these paths; override with `WIKIDUMP_PYTHON` /
+`WIKIDUMP_CONVERTER`):
+
+```bash
+scp -r scripts/wikidump scripts/fetch-wikidump.sh brian@10.0.1.248:~/ingest/scripts/
+ssh brian@10.0.1.248 'mkdir -p /Volumes/Shuttle/ingest/wikidump && ln -s /Volumes/Shuttle/ingest/wikidump ~/ingest/wikidump'
+ssh brian@10.0.1.248 'python3 -m venv ~/ingest/wikidump-venv && WITHOUT_EXTENSION=1 ~/ingest/wikidump-venv/bin/pip install -r ~/ingest/scripts/wikidump/requirements.txt'
+```
+
+**Storage:** downloaded dumps (`~/ingest/wikidump/<source>/`, ~570 MB for the three) and each
+dump's temporary extraction (several GB, created next to the dump and deleted after conversion)
+live on the Shuttle drive via the `~/ingest/wikidump` symlink — mini3's system disk is small. Like
+`staging`, a dangling symlink (drive not mounted) makes `fetch-wikidump.sh` stop with an error
+instead of writing to the system disk.
+
+`WITHOUT_EXTENSION=1` installs mwparserfromhell's pure-Python parser (its C extension needs a
+compiler). Converting a big wiki takes a while on mini3, but only when a new dump appears.
+
 ## Crontab
 
 The server crontab triggers fetches via HTTP POST. All times are **UTC** (server timezone).
@@ -107,11 +184,17 @@ crontab ~/ingest/scripts/crontab.txt
 
 Cadence groups: most feeds run every 4h or daily; 6 doc-mirror sources (`spring-docs`,
 `langchain4j-docs`, `baeldung`, `anthropic-doc`, `qdrant-doc`, `spring-ai-docs`) run weekly
-(Sunday); 4 sources (`memory-alpha`, `wookieepedia`, `arrowverse`, `marvel-database`) run
-monthly (1st). The dashboard (`static/index.html`, `STALE_HOURS` map) flags a source stale based
+(Sunday); 3 wikis (`memory-alpha`, `wookieepedia`, `marvel-database`) check their database dump
+monthly (1st) — see "Wiki sources". `arrowverse` is deliberately **not scheduled** (its line is
+commented out): its HTTrack pages are kept as-is and only re-crawled by hand.
+The dashboard (`static/index.html`, `STALE_HOURS` map) flags a source stale based
 on its own cadence, not a flat threshold — a weekly doc mirror isn't "stale" just because it's a
 few days old. Adding a new feed at a non-default cadence (not every-4h or daily) means adding it
 to `STALE_HOURS` too, or it falls back to the 27h daily default and will falsely show stale.
+A source left out of the crontab on purpose goes in the dashboard's `UNSCHEDULED` set instead
+(currently `arrowverse`): it's shown with a blue "manual" dot, never flagged stale, and counted
+separately from "fresh" in the summary. The dump wikis keep their monthly threshold because
+`fetch-wikidump.sh` stamps `last_run` on every successful check, even when the dump is unchanged.
 
 ## Adding a new feed
 
@@ -180,12 +263,16 @@ src/main/java/com/lantz/ingest/
 ├── hash/
 │   └── ChangeDetector.java          SHA-256 sidecar (check → ingest → commit); skips unchanged files
 ├── parser/
-│   └── DocumentParser.java          Apache Tika → plain text extraction
+│   └── DocumentParser.java          HTML → article body (jsoup); everything else via Apache Tika
 ├── service/
 │   ├── FetchService.java            Runs feeds/{source}.sh async on two lanes (quick / long-running),
 │   │                                dedupes queued sources, enforces timeouts, then ingests the
 │   │                                fetched files; updates activity tracker
-│   └── IngestionService.java        Embeds text chunks; upserts to Qdrant; per-file striped locks
+│   └── IngestionService.java        Embeds text chunks; replaces a document's chunks by path;
+│                                    skips already-stored chunk texts; per-file striped locks
+├── store/
+│   └── ChunkStore.java              Qdrant: ensure collection + indexes, upsert, delete-by-path,
+│                                    text-hash lookup
 ├── status/
 │   ├── IngestActivityTracker.java   Thread-safe active-file + active-fetch state + log
 │   ├── IngestStatusController.java  REST endpoints: /ingest/status, /ingest/activity,

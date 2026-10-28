@@ -228,6 +228,19 @@ public class StagingDirectoryWatcher {
     return false;
   }
 
+  /**
+   * HTTrack saves each query-string variant of a page (history, oldid, action=..., tracking params)
+   * as {@code <name><4 hex>.html} next to {@code <name>.html}. They are near-copies of the same
+   * article, so only the base page is ingested.
+   */
+  private static final java.util.regex.Pattern HTTRACK_VARIANT =
+      java.util.regex.Pattern.compile("(.+)[0-9a-f]{4}\\.html");
+
+  static boolean isHttrackVariant(Path path) {
+    java.util.regex.Matcher m = HTTRACK_VARIANT.matcher(path.getFileName().toString());
+    return m.matches() && Files.isRegularFile(path.resolveSibling(m.group(1) + ".html"));
+  }
+
   /** True for directories whose whole subtree is never ingested (excluded source, hts-cache). */
   private boolean isSkippedDirectory(Path dir) {
     Path root = stagingDir;
@@ -253,7 +266,9 @@ public class StagingDirectoryWatcher {
     }
     String name = path.getFileName().toString().toLowerCase();
     if (SKIP_FILENAMES.contains(name)) return false;
-    return !isStructuralPage(name) && SKIP_EXTENSIONS.stream().noneMatch(name::endsWith);
+    return !isStructuralPage(name)
+        && SKIP_EXTENSIONS.stream().noneMatch(name::endsWith)
+        && !isHttrackVariant(path);
   }
 
   /**

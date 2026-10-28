@@ -1,21 +1,78 @@
 package com.lantz.ingest.parser;
 
+import java.io.IOException;
 import java.io.Reader;
+import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Set;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
 import org.apache.tika.parser.AutoDetectParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.ParsingReader;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
+import org.jsoup.select.NodeVisitor;
 import org.springframework.stereotype.Component;
 
 /**
- * Extracts plain text from staged documents using Apache Tika's {@link AutoDetectParser}, which
- * auto-detects file type (HTML, PDF, RSS/XML, plain text, etc.) from content rather than extension.
+ * Extracts plain text from staged documents. HTML pages are reduced to their main content with
+ * jsoup (see {@link #htmlToText}); everything else goes through Apache Tika's {@link
+ * AutoDetectParser}, which auto-detects file type (PDF, RSS/XML, plain text, etc.) from content.
  */
 @Component
 public class DocumentParser {
+
+  /** HTML files larger than this are left to Tika's streaming parser rather than loaded whole. */
+  private static final long MAX_HTML_BYTES = 16L * 1024 * 1024;
+
+  /**
+   * Candidate main-content containers, most specific first: MediaWiki/Fandom article body, then
+   * generic HTML5 and common doc-site wrappers.
+   */
+  private static final String[] CONTENT_SELECTORS = {
+    "div.mw-parser-output", "main", "article", "[role=main]", "#content", "#main-content"
+  };
+
+  /**
+   * Site chrome removed before text extraction: navigation, headers/footers, wiki nav boxes, tables
+   * of contents, edit links and reference markers. On wiki mirrors this chrome is identical on
+   * every page and was most of what got embedded.
+   */
+  private static final String CHROME_SELECTOR =
+      "script, style, noscript, template, nav, header, footer, aside:not(.portable-infobox), form, iframe,"
+          + " [role=navigation], [role=banner], [role=contentinfo],"
+          + " .navbox, .toc, #toc, .mw-editsection, sup.reference, .printfooter, .catlinks";
+
+  private static final Set<String> BLOCK_TAGS =
+      Set.of(
+          "p",
+          "div",
+          "section",
+          "article",
+          "main",
+          "li",
+          "ul",
+          "ol",
+          "dl",
+          "dt",
+          "dd",
+          "tr",
+          "table",
+          "blockquote",
+          "pre",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "figcaption");
 
   /**
    * Creates the parser. Tika's {@link AutoDetectParser} is instantiated per call, not held as
@@ -24,18 +81,72 @@ public class DocumentParser {
   public DocumentParser() {}
 
   /**
-   * Opens a streaming {@link Reader} over the extracted plain-text content of {@code file}. Parsing
-   * happens incrementally as the reader is consumed, so large files are not loaded into memory all
-   * at once.
+   * Opens a {@link Reader} over the extracted plain-text content of {@code file}. HTML pages are
+   * parsed whole and reduced to their main content; other files are parsed incrementally by Tika as
+   * the reader is consumed, so large files are not loaded into memory all at once.
    *
    * @param file the staged file to parse
    * @return a reader over the extracted text; the caller is responsible for closing it
-   * @throws Exception if Tika fails to open the file or set up the parsing pipeline
+   * @throws Exception if the file cannot be read or Tika fails to set up the parsing pipeline
    */
   public Reader streamingReader(Path file) throws Exception {
+    if (isHtml(file) && Files.size(file) <= MAX_HTML_BYTES) {
+      return new StringReader(htmlToText(file));
+    }
     AutoDetectParser parser = new AutoDetectParser();
     Metadata metadata = new Metadata();
     metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, file.getFileName().toString());
     return new ParsingReader(parser, Files.newInputStream(file), metadata, new ParseContext());
+  }
+
+  private static boolean isHtml(Path file) {
+    String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+    return name.endsWith(".html") || name.endsWith(".htm");
+  }
+
+  /**
+   * Returns the main content of an HTML page as plain text, one block per paragraph. The page title
+   * is kept as the first line so chunks stay attributable once split.
+   *
+   * @param file the HTML file
+   * @return extracted text (may be empty)
+   * @throws IOException if the file cannot be read
+   */
+  static String htmlToText(Path file) throws IOException {
+    Document doc = Jsoup.parse(file.toFile());
+    Element content = null;
+    for (String selector : CONTENT_SELECTORS) {
+      content = doc.selectFirst(selector);
+      if (content != null) break;
+    }
+    if (content == null) content = doc.body();
+    content.select(CHROME_SELECTOR).remove();
+
+    StringBuilder out = new StringBuilder();
+    String title = doc.title().strip();
+    if (!title.isEmpty()) out.append(title).append("\n\n");
+    content.traverse(
+        new NodeVisitor() {
+          @Override
+          public void head(Node node, int depth) {
+            if (node instanceof TextNode text) {
+              out.append(text.text());
+            } else if (node instanceof Element el && "br".equals(el.normalName())) {
+              out.append('\n');
+            }
+          }
+
+          @Override
+          public void tail(Node node, int depth) {
+            if (node instanceof Element el && BLOCK_TAGS.contains(el.normalName())) {
+              out.append("\n\n");
+            }
+          }
+        });
+    return out.toString()
+        .replaceAll("[ \\t\\x0B\\f\\r\\u00A0]+", " ")
+        .replaceAll(" *\\n *", "\n")
+        .replaceAll("\\n{3,}", "\n\n")
+        .strip();
   }
 }

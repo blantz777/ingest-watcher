@@ -74,4 +74,18 @@ class ChangeDetectorTest {
     assertThat(check.changed()).isTrue();
     assertThat(check.hash()).isNull();
   }
+
+  @Test
+  void switchingCollectionsMakesCommittedFilesLookChangedAgain() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "v1");
+    ChangeDetector v1 = new ChangeDetector("documents");
+    v1.commit(f, v1.check(f).hash());
+    assertThat(v1.check(f).changed()).isFalse();
+
+    assertThat(new ChangeDetector("documents_v2").check(f).changed()).isTrue();
+    // a bare-hash sidecar from before collection tagging doesn't match a tagged detector either
+    detector.commit(f, detector.check(f).hash());
+    assertThat(v1.check(f).changed()).isTrue();
+  }
 }

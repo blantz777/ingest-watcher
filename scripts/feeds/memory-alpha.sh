@@ -1,2 +1,4 @@
 #!/bin/bash
-~/ingest/scripts/fetch-httrack.sh memory-alpha "https://memory-alpha.fandom.com/wiki/Main_Page" -O ~/ingest/staging/memory-alpha -r3 "+memory-alpha.fandom.com/wiki/*" "-memory-alpha.fandom.com/wiki/Special:*" "-memory-alpha.fandom.com/wiki/User:*" "-memory-alpha.fandom.com/wiki/Talk:*" --mirror
+# Memory Alpha from its "Current pages" database dump (replaces the HTTrack crawl, which Fandom
+# now answers with 403s). See ../fetch-wikidump.sh.
+~/ingest/scripts/fetch-wikidump.sh memory-alpha "https://s3.amazonaws.com/wikia_xml_dumps/e/en/enmemoryalpha_pages_current.xml.7z"

@@ -1,0 +1,2 @@
+mwparserfromhell>=0.6
+py7zr>=0.21

@@ -1,2 +1,3 @@
 #!/bin/bash
-~/ingest/scripts/fetch-httrack.sh wookieepedia "https://starwars.fandom.com/wiki/Main_Page" -O ~/ingest/staging/wookieepedia -r3 "+starwars.fandom.com/wiki/*" "-starwars.fandom.com/wiki/Special:*" --mirror
+# Wookieepedia from its "Current pages" database dump (replaces the HTTrack crawl). See ../fetch-wikidump.sh.
+~/ingest/scripts/fetch-wikidump.sh wookieepedia "https://s3.amazonaws.com/wikia_xml_dumps/s/st/starwars_pages_current.xml.7z"

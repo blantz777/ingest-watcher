@@ -2,7 +2,7 @@
 
 A Spring Boot service that monitors staging directories for new content, parses documents
 with Apache Tika, generates embeddings with AllMiniLM-L6-v2, and stores them in Qdrant for
-RAG retrieval by the [AI Router](http://10.0.1.251:8080/).
+RAG retrieval by the [AI Router](http://defiant.blantz.net:8080/).
 
 Runs on `10.0.1.252:8081`. Dashboard: [http://10.0.1.252:8081/](http://10.0.1.252:8081/)
 
