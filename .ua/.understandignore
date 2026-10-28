@@ -72,3 +72,6 @@
 # Swift
 # **/Tests/**/*.swift
 # **/Specs/**/*.swift
+
+# --- Understand-Anything analysis data (this tool's own output; committed to git) ---
+.ua/
