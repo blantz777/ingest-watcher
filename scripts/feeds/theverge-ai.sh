@@ -1,2 +1,2 @@
 #!/bin/bash
-~/ingest/scripts/fetch-rss.sh https://www.theverge.com/ai-artificial-intelligence/rss/index.xml ~/ingest/staging/theverge-ai
+~/ingest/scripts/fetch-rss.sh https://www.theverge.com/rss/ai-artificial-intelligence/index.xml ~/ingest/staging/theverge-ai

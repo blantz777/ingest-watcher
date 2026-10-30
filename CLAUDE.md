@@ -51,6 +51,7 @@ scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.248:~/ingest/scri
 | `ingest.status-dir` | `~/ingest/status` | Where `.last_run` timestamp files are written |
 | `fetch.script-dir` | `~/ingest/scripts/feeds` | Directory scanned for per-feed trigger scripts |
 | `ingest.sweep-interval-minutes` | `15` | Catch-up sweep period; `0` disables (see "How files get ingested") |
+| `ingest.unwatched-dirs` | the dump wikis + `arrowverse` | Sources that get no file watch (still scanned, swept and ingested after a fetch). Keeps ~1.1M wiki files out of the macOS watch service's 2s poll |
 | `fetch.long-running-sources` | the HTTrack mirrors | Sources on the separate long-running fetch lane. **A new HTTrack mirror source must be added here** or it will share (and block) the RSS lane |
 | `fetch.timeout-seconds` | `1800` | Kill a quick-lane fetch (RSS curl) that runs longer than this |
 | `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
@@ -63,9 +64,14 @@ Several independent paths feed the same ingest, because no single one is reliabl
 `WatchService` only sees directories that existed at startup, can overflow, and is polling-based
 on macOS):
 
-1. **Startup scan** — walks the whole staging tree once at boot (`trigger=startup`).
-2. **WatchService** — live `ENTRY_CREATE`/`ENTRY_MODIFY` events (`trigger=watcher`). Only events of
-   those two kinds are acted on (an `OVERFLOW` event has no path and triggers an immediate sweep);
+1. **Startup scan** — walks the whole staging tree once at boot (`trigger=startup`), in the background
+   after watch registration (below), so neither delays the web server.
+2. **WatchService** — live `ENTRY_CREATE`/`ENTRY_MODIFY` events (`trigger=watcher`). Watches are
+   registered on a background thread (`ingest-watch-register`). On macOS the JDK watch service is
+   polling-based: registering reads every file's attributes, and every watched directory's files
+   are re-read every 2s (hard-coded in JDK 25; the sensitivity modifiers are ignored), so the big
+   wiki sources are left out via `ingest.unwatched-dirs`. Only events of those two kinds
+   are acted on (an `OVERFLOW` event has no path and triggers an immediate sweep);
    a failure handling one event is logged and the loop continues.
 3. **Post-fetch ingest** — when a feed script exits 0, `FetchService` ingests the files that script
    just wrote (`trigger=fetch`). This is what makes RSS and HTTrack output land even when no
@@ -175,7 +181,8 @@ compiler). Converting a big wiki takes a while on mini3, but only when a new dum
 
 ## Crontab
 
-The server crontab triggers fetches via HTTP POST. All times are **UTC** (server timezone).
+The server crontab triggers fetches via HTTP POST. All times are **US Eastern local time** (mini3
+runs on `America/New_York`, so cron follows DST).
 See `scripts/crontab.txt` for the full schedule. Install with:
 
 ```bash
@@ -244,10 +251,10 @@ appear in the feed table with a "never" last-run and an active Fetch button.
 
 ### 3. Add to the crontab
 
-Add a line to `scripts/crontab.txt` (times are UTC; EDT = UTC-4):
+Add a line to `scripts/crontab.txt` (times are US Eastern local time):
 
 ```
-0 9 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/{source}
+0 5 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/{source}
 ```
 
 Reinstall on the server:

@@ -22,11 +22,11 @@ import java.nio.file.WatchService;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
 /**
  * Watches {@code ingest.staging-dir} for new or modified files using the JDK {@link WatchService},
  * and hands eligible files to {@link IngestionService}. Registers watches on all subdirectories
- * present at startup via {@link #start}.
+ * present at startup, in the background (see {@link #start}).
  *
  * <p>The watch service alone is not trusted to deliver every change: it only sees directories that
  * existed at startup (HTTrack creates new ones mid-mirror), it can overflow, and on macOS it is
@@ -60,6 +60,7 @@ public class StagingDirectoryWatcher {
   private final IngestStatusService statusService;
   private final Path configuredStagingDir;
   private final java.util.Set<String> excludedDirs;
+  private final java.util.Set<String> unwatchedDirs;
   private final long sweepIntervalMinutes;
 
   /**
@@ -75,6 +76,13 @@ public class StagingDirectoryWatcher {
   private ScheduledExecutorService sweeper;
 
   /**
+   * Completes once the background startup work (watch registration, then the initial scan) has
+   * finished or been cut short by shutdown, with the number of directories watched (0 after a
+   * shutdown). Lets tests wait for startup to settle before creating files.
+   */
+  private final CompletableFuture<Integer> startupComplete = new CompletableFuture<>();
+
+  /**
    * Creates the watcher.
    *
    * @param ingestionService used to ingest eligible files as they are discovered
@@ -83,6 +91,9 @@ public class StagingDirectoryWatcher {
    *     symlink
    * @param excludedDirs comma-separated top-level subdirectory names to skip entirely, bound from
    *     {@code ingest.excluded-dirs}; blank means none excluded
+   * @param unwatchedDirs comma-separated top-level subdirectory names that get no watch (but are
+   *     still scanned, swept and ingested after a fetch), bound from {@code ingest.unwatched-dirs};
+   *     blank means all are watched
    * @param sweepIntervalMinutes minutes between catch-up sweeps, bound from {@code
    *     ingest.sweep-interval-minutes}; zero or negative disables the sweep
    */
@@ -91,6 +102,7 @@ public class StagingDirectoryWatcher {
       IngestStatusService statusService,
       @Value("${ingest.staging-dir}") String stagingDir,
       @Value("${ingest.excluded-dirs:}") String excludedDirs,
+      @Value("${ingest.unwatched-dirs:}") String unwatchedDirs,
       @Value("${ingest.sweep-interval-minutes:15}") long sweepIntervalMinutes) {
     this.ingestionService = ingestionService;
     this.statusService = statusService;
@@ -98,16 +110,24 @@ public class StagingDirectoryWatcher {
     this.stagingDir = this.configuredStagingDir;
     this.excludedDirs =
         excludedDirs.isBlank() ? java.util.Set.of() : java.util.Set.of(excludedDirs.split(","));
+    this.unwatchedDirs =
+        unwatchedDirs.isBlank() ? java.util.Set.of() : java.util.Set.of(unwatchedDirs.split(","));
     this.sweepIntervalMinutes = sweepIntervalMinutes;
   }
 
   /**
-   * Resolves the staging root to its real path, registers a watch on it and every eligible
-   * subdirectory present at startup, then starts the poll loop, an initial full scan and (if
-   * enabled) the periodic sweep. Creates the staging directory if it does not yet exist.
+   * Resolves the staging root to its real path, starts the poll loop and (if enabled) the periodic
+   * sweep, then hands watch registration and the initial full scan to a background thread. Creates
+   * the staging directory if it does not yet exist.
+   *
+   * <p>Registration runs in the background because on macOS the JDK watch service is polling-based:
+   * registering a directory reads the attributes of every file in it, which for a large staging
+   * tree (hundreds of directories, ~1M files) takes minutes and would otherwise hold up the web
+   * server. Until it finishes, changes in not-yet-registered directories are picked up by the
+   * initial scan that follows it, by post-fetch ingest and by the sweep.
    *
    * @throws IOException if the watch service cannot be created or the staging directory cannot be
-   *     created/resolved/walked
+   *     created/resolved
    * @throws IllegalStateException if the staging path exists but is not a usable directory (for
    *     example a symlink whose target volume is not mounted)
    */
@@ -138,22 +158,21 @@ public class StagingDirectoryWatcher {
 
     WatchService watcher = FileSystems.getDefault().newWatchService();
     watchService = watcher;
-    AtomicInteger registered = new AtomicInteger();
-    try (Stream<Path> dirs = Files.walk(stagingDir)) {
-      dirs.filter(Files::isDirectory)
-          .filter(p -> !isSkippedDirectory(p))
-          .forEach(
-              p -> {
-                try {
-                  p.register(watcher, ENTRY_CREATE, ENTRY_MODIFY);
-                  registered.incrementAndGet();
-                } catch (IOException e) {
-                  log.warn("StagingDirectoryWatcher: cannot watch {} -- {}", p, e.getMessage());
-                }
-              });
-    }
     startPollLoop(watcher);
-    Thread.ofVirtual().name("ingest-initial-scan").start(this::initialScan);
+    Thread.ofVirtual()
+        .name("ingest-watch-register")
+        .start(
+            () -> {
+              int registered = -1;
+              try {
+                registered = registerWatches(watcher);
+                if (registered >= 0) {
+                  initialScan();
+                }
+              } finally {
+                startupComplete.complete(Math.max(registered, 0));
+              }
+            });
     if (sweepIntervalMinutes > 0) {
       sweeper =
           Executors.newSingleThreadScheduledExecutor(
@@ -166,10 +185,66 @@ public class StagingDirectoryWatcher {
           this::sweepSafely, sweepIntervalMinutes, sweepIntervalMinutes, TimeUnit.MINUTES);
     }
     log.info(
-        "StagingDirectoryWatcher: watching {} ({} directories), sweep every {} min",
+        "StagingDirectoryWatcher: registering watches under {} in the background, sweep every {}"
+            + " min",
+        stagingDir,
+        sweepIntervalMinutes > 0 ? sweepIntervalMinutes : "off");
+  }
+
+  /**
+   * Registers a watch on the staging root and every eligible subdirectory, skipping excluded and
+   * unwatched subtrees without listing them. A failed walk is logged rather than thrown: the scan
+   * and sweep still cover the tree.
+   *
+   * @return the number of directories watched, or -1 if the watch service was closed (shutdown)
+   *     before registration finished
+   */
+  private int registerWatches(WatchService watcher) {
+    long startedAt = System.nanoTime();
+    AtomicInteger registered = new AtomicInteger();
+    try {
+      Files.walkFileTree(
+          stagingDir,
+          new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+              if (isSkippedDirectory(dir) || isUnwatchedDirectory(dir)) {
+                return FileVisitResult.SKIP_SUBTREE;
+              }
+              try {
+                dir.register(watcher, ENTRY_CREATE, ENTRY_MODIFY);
+                registered.incrementAndGet();
+              } catch (IOException e) {
+                log.warn("StagingDirectoryWatcher: cannot watch {} -- {}", dir, e.getMessage());
+              }
+              return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException exc) {
+              return FileVisitResult.CONTINUE;
+            }
+          });
+    } catch (ClosedWatchServiceException e) {
+      log.info("StagingDirectoryWatcher: shutting down, watch registration stopped");
+      return -1;
+    } catch (IOException e) {
+      log.error(
+          "StagingDirectoryWatcher: watch registration failed after {} directories -- {}",
+          registered.get(),
+          e.getMessage());
+    }
+    log.info(
+        "StagingDirectoryWatcher: watching {} ({} directories, registered in {}s)",
         stagingDir,
         registered.get(),
-        sweepIntervalMinutes > 0 ? sweepIntervalMinutes : "off");
+        TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAt));
+    return registered.get();
+  }
+
+  /** See {@link #startupComplete}. */
+  CompletableFuture<Integer> startupComplete() {
+    return startupComplete;
   }
 
   /** Stops the sweep and closes the watch service, which ends the poll loop. */
@@ -251,6 +326,13 @@ public class StagingDirectoryWatcher {
       if (SKIP_DIRS.contains(part.toString())) return true;
     }
     return false;
+  }
+
+  /** True for a source directory (and its subtree) listed in {@code ingest.unwatched-dirs}. */
+  private boolean isUnwatchedDirectory(Path dir) {
+    Path root = stagingDir;
+    if (!dir.startsWith(root) || dir.equals(root)) return false;
+    return unwatchedDirs.contains(root.relativize(dir).getName(0).toString());
   }
 
   private boolean isIngestible(Path path) {

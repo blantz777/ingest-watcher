@@ -227,6 +227,8 @@
 
 <script>
   let activityTimer = null;
+  // Newest fetch-log entry seen by pollActivity; a change means a fetch just finished.
+  let lastFetchFinish = null;
   const fetchScripts = new Set();
 
   // Discover which sources have fetch scripts
@@ -301,6 +303,14 @@
       const data = await res.json();
       const banner = document.getElementById('activity-banner');
       const active = data.active;
+
+      // A fetch is async (the POST only queues it), so refresh the source table as soon as one
+      // finishes rather than waiting for the 30s timer -- otherwise a fixed source stays orange.
+      // By then the fetch script has already written last_run.
+      const newest = (data.fetchLog || [])[0];
+      const finishKey = newest ? newest.source + '@' + newest.finishedAt : '';
+      if (lastFetchFinish !== null && finishKey !== lastFetchFinish) load();
+      lastFetchFinish = finishKey;
 
       const activeFetch = data.activeFetch;
       if (activeFetch) {

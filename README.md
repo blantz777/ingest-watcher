@@ -55,10 +55,10 @@ The source appears on the dashboard immediately with a Fetch button — no resta
 
 ### 3. Schedule it (`scripts/crontab.txt`)
 
-All times are UTC. EDT = UTC-4, EST = UTC-5.
+All times are US Eastern local time (the server runs on America/New_York), so cron follows DST.
 
 ```
-0 9 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/{source}
+0 5 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/{source}
 ```
 
 Reinstall: `crontab ~/ingest/scripts/crontab.txt`
@@ -70,7 +70,7 @@ Reinstall: `crontab ~/ingest/scripts/crontab.txt`
 | `scripts/feeds/{source}.sh` | Per-feed trigger — one file per source |
 | `scripts/fetch-rss.sh` | Downloads an RSS/Atom feed via curl |
 | `scripts/fetch-httrack.sh` | Mirrors a site with HTTrack |
-| `scripts/crontab.txt` | Full cron schedule (UTC times) |
+| `scripts/crontab.txt` | Full cron schedule (US Eastern local times) |
 | `scripts/run.sh` | Launch script for the server |
 
 ## Configuration

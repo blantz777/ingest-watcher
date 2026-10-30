@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,8 +44,25 @@ class StagingDirectoryWatcherTest {
   }
 
   private StagingDirectoryWatcher newWatcher(Path staging, long sweepMinutes) {
-    watcher = new StagingDirectoryWatcher(ingestion, status, staging.toString(), "", sweepMinutes);
+    return newWatcher(staging, "", sweepMinutes);
+  }
+
+  private StagingDirectoryWatcher newWatcher(Path staging, String unwatched, long sweepMinutes) {
+    watcher =
+        new StagingDirectoryWatcher(
+            ingestion, status, staging.toString(), "", unwatched, sweepMinutes);
     return watcher;
+  }
+
+  /**
+   * Starts a watcher and waits for its background startup (watch registration, initial scan) to
+   * finish, so files a test creates afterwards can only be picked up by the path under test.
+   *
+   * @return the number of directories watched
+   */
+  private int startSettled(Path staging) throws Exception {
+    newWatcher(staging, 0).start();
+    return watcher.startupComplete().get(30, TimeUnit.SECONDS);
   }
 
   private static org.mockito.ArgumentMatcher<Path> named(String name) {
@@ -62,15 +80,46 @@ class StagingDirectoryWatcherTest {
   }
 
   @Test
+  void stopDuringWatchRegistrationEndsItCleanly() throws Exception {
+    Path[] p = realAndLink();
+    for (int i = 0; i < 200; i++) {
+      Files.createDirectories(p[0].resolve("src" + i));
+    }
+    newWatcher(p[1], 0).start();
+    watcher.stop();
+
+    // Whether stop() lands before, during or after the walk, registration must finish, not hang.
+    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isBetween(0, 201);
+  }
+
+  @Test
   void symlinkedStagingRootStillWatchesPerSourceDirectories() throws Exception {
     Path[] p = realAndLink();
     Path npr = Files.createDirectories(p[0].resolve("npr"));
-    newWatcher(p[1], 0).start();
+    assertThat(startSettled(p[1])).isEqualTo(2); // staging root + npr
 
     Files.writeString(npr.resolve("feed.xml"), "fresh");
 
     // macOS' polling WatchService can take ~10s to notice; the old bug never delivered at all.
     verify(ingestion, timeout(45_000)).ingest(argThat(named("feed.xml")), eq("watcher"));
+  }
+
+  @Test
+  void unwatchedSourceGetsNoWatchButIsStillScannedAndSwept() throws Exception {
+    Path[] p = realAndLink();
+    Files.createDirectories(p[0].resolve("npr"));
+    Path wiki = Files.createDirectories(p[0].resolve("memory-alpha/nested"));
+    Files.writeString(wiki.resolve("Spock.md"), "x");
+
+    newWatcher(p[1], "memory-alpha", 0).start();
+
+    // staging root + npr only: memory-alpha and memory-alpha/nested are left unwatched
+    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isEqualTo(2);
+    verify(ingestion).ingest(argThat(named("Spock.md")), eq("startup"));
+
+    Files.writeString(wiki.resolve("Kirk.md"), "x");
+    watcher.sweep();
+    verify(ingestion).ingest(argThat(named("Kirk.md")), eq("sweep"));
   }
 
   @Test
@@ -86,7 +135,7 @@ class StagingDirectoryWatcherTest {
   void sweepIngestsFilesChangedSinceStartupInDirectoriesTheWatcherNeverRegistered()
       throws Exception {
     Path[] p = realAndLink();
-    newWatcher(p[1], 0).start();
+    startSettled(p[1]);
 
     // Created after startup, so it is in no watch registration (HTTrack-style new subdirectory).
     Path late = Files.createDirectories(p[0].resolve("wookieepedia/wiki")).resolve("Page.html");
@@ -103,7 +152,7 @@ class StagingDirectoryWatcherTest {
     Path old = Files.createDirectories(p[0].resolve("npr")).resolve("old.xml");
     Files.writeString(old, "old");
     Files.setLastModifiedTime(old, FileTime.from(Instant.now().minus(Duration.ofDays(1))));
-    newWatcher(p[1], 0).start();
+    startSettled(p[1]);
 
     watcher.sweep();
 
@@ -113,7 +162,7 @@ class StagingDirectoryWatcherTest {
   @Test
   void sweepDoesNotRepeatWorkOnceTheWatermarkAdvances() throws Exception {
     Path[] p = realAndLink();
-    newWatcher(p[1], 0).start();
+    startSettled(p[1]);
     Path f = Files.createDirectories(p[0].resolve("npr")).resolve("a.xml");
     Files.writeString(f, "a");
     // Backdate beyond the slack window so only the first sweep can see it.
@@ -129,7 +178,7 @@ class StagingDirectoryWatcherTest {
   @Test
   void ingestRecentlyModifiedPicksUpOnlyFreshFilesAndSkipsTempAndCacheFiles() throws Exception {
     Path[] p = realAndLink();
-    newWatcher(p[1], 0).start();
+    startSettled(p[1]);
     Path src = Files.createDirectories(p[0].resolve("memory-alpha/wiki"));
     Instant fetchStart = Instant.now();
     Files.writeString(src.resolve("New.html"), "new");
@@ -153,7 +202,7 @@ class StagingDirectoryWatcherTest {
   @Test
   void ingestRecentlyModifiedForUnknownSourceIsANoOp() throws Exception {
     Path[] p = realAndLink();
-    newWatcher(p[1], 0).start();
+    startSettled(p[1]);
     assertThat(watcher.ingestRecentlyModified("nope", Instant.now())).isZero();
   }
 
