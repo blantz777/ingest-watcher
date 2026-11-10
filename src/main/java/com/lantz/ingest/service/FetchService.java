@@ -186,7 +186,7 @@ public class FetchService {
       ProcessBuilder pb =
           new ProcessBuilder("/bin/bash", script.toString()).redirectErrorStream(true);
       pb.environment().put("SOURCE", source);
-      Process process = pb.start();
+      Process process = startProcess(pb);
 
       long timeoutSeconds = longRunning.contains(source) ? longTimeoutSeconds : quickTimeoutSeconds;
       AtomicBoolean timedOut = new AtomicBoolean();
@@ -235,6 +235,14 @@ public class FetchService {
     if (succeeded) {
       ingestFetched(source, startedAt);
     }
+  }
+
+  /**
+   * Starts the fetch script's process. A seam for tests, which override it to simulate a process
+   * that cannot be started.
+   */
+  Process startProcess(ProcessBuilder pb) throws java.io.IOException {
+    return pb.start();
   }
 
   /** Kills the script and everything it spawned (curl, httrack, ...). */

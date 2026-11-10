@@ -88,4 +88,33 @@ class ChangeDetectorTest {
     detector.commit(f, detector.check(f).hash());
     assertThat(v1.check(f).changed()).isTrue();
   }
+
+  @Test
+  void failedCommitLeavesTheFileChangedAndSurvivesFailedCleanup() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "v1");
+    // A non-empty directory where the temp file should go: the write fails, and so does the
+    // best-effort cleanup.
+    Path tmp = Files.createDirectory(dir.resolve("feed.xml.sha256.tmp"));
+    Files.writeString(tmp.resolve("blocker"), "x");
+
+    detector.commit(f, detector.check(f).hash());
+
+    assertThat(dir.resolve("feed.xml.sha256")).doesNotExist();
+    assertThat(detector.check(f).changed()).isTrue();
+    assertThat(tmp.resolve("blocker")).exists();
+  }
+
+  @Test
+  void failedCommitRemovesItsTempFile() throws IOException {
+    Path f = dir.resolve("feed.xml");
+    Files.writeString(f, "v1");
+    // The sidecar's name is taken by a non-empty directory, so the move fails after the write.
+    Path sidecar = Files.createDirectory(dir.resolve("feed.xml.sha256"));
+    Files.writeString(sidecar.resolve("blocker"), "x");
+
+    detector.commit(f, "0123abcd");
+
+    assertThat(dir.resolve("feed.xml.sha256.tmp")).doesNotExist();
+  }
 }

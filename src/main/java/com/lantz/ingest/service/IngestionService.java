@@ -4,14 +4,14 @@ import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.parser.DocumentParser;
 import com.lantz.ingest.status.IngestActivityTracker;
 import com.lantz.ingest.store.ChunkStore;
+import com.lantz.rag.RagContract;
+import com.lantz.rag.RagModels;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
-import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
-import dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -93,7 +93,7 @@ public class IngestionService {
         changeDetector,
         tracker,
         meterRegistry,
-        new AllMiniLmL6V2EmbeddingModel(),
+        RagModels.embeddingModel(),
         store,
         Path.of(stagingDir));
   }
@@ -116,7 +116,7 @@ public class IngestionService {
     this.embeddingModel = embeddingModel;
     this.store = store;
     this.stagingRoot = realOrAbsolute(stagingDir);
-    this.splitter = DocumentSplitters.recursive(2048, 256);
+    this.splitter = RagModels.documentSplitter();
 
     this.filesIngested = meterRegistry.counter("ingest.files.ingested");
     this.filesSkipped = meterRegistry.counter("ingest.files.skipped");
@@ -157,8 +157,15 @@ public class IngestionService {
   }
 
   /** Point id for chunk {@code index} of the document at {@code path}. */
-  static String chunkId(String path, int index) {
-    return UUID.nameUUIDFromBytes((path + "#" + index).getBytes(StandardCharsets.UTF_8)).toString();
+  /**
+   * Point id of one chunk of one version of a document. The content hash is part of it, so a new
+   * version is written beside the old one and the old one is deleted only after the new one is
+   * complete: a failed re-ingest leaves the previous version searchable instead of nothing.
+   */
+  static String chunkId(String path, String version, int index) {
+    return UUID.nameUUIDFromBytes(
+            (path + "#" + version + "#" + index).getBytes(StandardCharsets.UTF_8))
+        .toString();
   }
 
   private static String sha256(String text) {
@@ -238,9 +245,11 @@ public class IngestionService {
     int written = 0;
     int totalChars = 0;
     Set<String> seenInFile = new HashSet<>();
+    String version = check.hash() == null ? "" : check.hash();
+    List<String> writtenIds = new ArrayList<>();
     try (Reader reader = parser.streamingReader(file)) {
-      // The previous version of this document (if any) is replaced, not appended to.
-      store.deleteByPath(path);
+      // The new version is written beside the previous one (ids include the content hash); the
+      // previous one is deleted once this version is complete, below.
       char[] buf = new char[CHUNK_SIZE];
       String leftover = "";
       int read;
@@ -251,12 +260,13 @@ public class IngestionService {
           log.debug("IngestionService: skipping short file ({} chars) {}", totalChars, file);
           filesSkipped.increment();
           // Too-short is a deterministic outcome for this content; remember it so it isn't
-          // re-parsed on every startup scan.
+          // re-parsed on every startup scan. A previous, longer version is no longer current.
+          store.deleteByPath(path);
           changeDetector.commit(file, check.hash());
           tracker.finished(filePath, source, trigger, startedAt, "skipped", 0);
           return;
         }
-        leftover = chunk.length() > 256 ? chunk.substring(chunk.length() - 256) : chunk;
+        leftover = chunk.substring(Math.max(0, chunk.length() - RagContract.CHUNK_OVERLAP));
 
         List<String> ids = new ArrayList<>();
         List<String> hashes = new ArrayList<>();
@@ -266,7 +276,7 @@ public class IngestionService {
           int index = chunkIndex++;
           String hash = sha256(seg.text());
           if (!seenInFile.add(hash)) continue;
-          ids.add(chunkId(path, index));
+          ids.add(chunkId(path, version, index));
           hashes.add(hash);
           texts.add(seg.text());
           indexes.add(index);
@@ -282,27 +292,31 @@ public class IngestionService {
               TextSegment.from(
                   texts.get(k),
                   new Metadata()
-                      .put(ChunkStore.SOURCE, source)
-                      .put(ChunkStore.PATH, path)
-                      .put("file", fileName)
-                      .put("doc_hash", check.hash() == null ? "" : check.hash())
-                      .put(ChunkStore.TEXT_HASH, hashes.get(k))
-                      .put("chunk_index", indexes.get(k))
-                      .put("ingested_at", now)));
+                      .put(RagContract.SOURCE, source)
+                      .put(RagContract.PATH, path)
+                      .put(RagContract.FILE, fileName)
+                      .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
+                      .put(RagContract.TEXT_HASH, hashes.get(k))
+                      .put(RagContract.CHUNK_INDEX, indexes.get(k))
+                      .put(RagContract.INGESTED_AT, now)));
         }
         segmentsDeduplicated.increment(ids.size() - segments.size());
         if (segments.isEmpty()) continue;
         List<Embedding> embeddings =
             embeddingTimer.recordCallable(() -> embeddingModel.embedAll(segments).content());
         store.upsert(keepIds, embeddings, segments);
+        writtenIds.addAll(keepIds);
         written += segments.size();
         segmentsUpserted.increment(segments.size());
       }
+      // This version is complete: drop the previous one (all of it when nothing was extracted).
+      store.deleteByPathExcept(path, writtenIds);
     } catch (Exception e) {
       log.error("IngestionService: failed to ingest {} -- {}", file, e.getMessage());
-      // Don't leave a half-written document behind; the retry rewrites it from scratch.
+      // Remove the half-written new version; the previous version (if any) stays searchable, and
+      // the retry writes the new one from scratch.
       try {
-        store.deleteByPath(path);
+        store.deleteIds(writtenIds);
       } catch (Exception cleanup) {
         log.warn("IngestionService: could not clean up {} -- {}", path, cleanup.getMessage());
       }

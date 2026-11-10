@@ -3,8 +3,10 @@ package com.lantz.ingest.status;
 import com.lantz.ingest.service.FetchService;
 import com.lantz.ingest.watcher.StagingDirectoryWatcher;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +31,8 @@ public class IngestStatusController {
   private final StagingDirectoryWatcher watcher;
   private final IngestActivityTracker activityTracker;
   private final FetchService fetchService;
+  private final Instant startedAt =
+      Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime());
 
   /**
    * Creates the controller.
@@ -82,10 +86,11 @@ public class IngestStatusController {
 
   /**
    * Reports live ingest/fetch activity: the currently-active file (if any), the currently-active
-   * fetch (if any), and the recent ingest and fetch logs.
+   * fetch (if any), the recent ingest and fetch logs, and when this JVM started (the dashboard
+   * header's "Up since").
    *
-   * @return map with keys {@code active}, {@code activeFetch}, {@code log}, and {@code fetchLog},
-   *     suitable for direct JSON serialization
+   * @return map with keys {@code active}, {@code activeFetch}, {@code log}, {@code fetchLog} and
+   *     {@code watcherStarted} (ISO instant), suitable for direct JSON serialization
    */
   @GetMapping(value = "/ingest/activity", produces = MediaType.APPLICATION_JSON_VALUE)
   public Map<String, Object> activity() {
@@ -144,6 +149,7 @@ public class IngestStatusController {
                 })
             .toList());
 
+    result.put("watcherStarted", startedAt.toString());
     return result;
   }
 
@@ -184,14 +190,16 @@ public class IngestStatusController {
    * StagingDirectoryWatcher#runSource}.
    *
    * @param source the source name to re-ingest
-   * @return 200 OK with the number of files processed, or 500 Internal Server Error if the walk
-   *     failed
+   * @return 200 OK with the number of files processed, 400 Bad Request if {@code source} isn't a
+   *     directory name under staging, or 500 Internal Server Error if the walk failed
    */
   @PostMapping("/ingest/run/{source}")
   public ResponseEntity<Map<String, Object>> run(@PathVariable String source) {
     try {
       int count = watcher.runSource(source);
       return ResponseEntity.ok(Map.of("source", source, "filesProcessed", count));
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.badRequest().body(Map.of("source", source, "error", e.getMessage()));
     } catch (IOException e) {
       return ResponseEntity.internalServerError()
           .body(Map.of("source", source, "error", e.getMessage()));

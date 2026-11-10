@@ -360,9 +360,10 @@ public class StagingDirectoryWatcher {
    * @param source the source name whose staging subdirectory should be walked
    * @return the number of eligible files processed; 0 if the source directory doesn't exist
    * @throws IOException if the directory walk fails
+   * @throws IllegalArgumentException if {@code source} is not a single directory name under staging
    */
   public int runSource(String source) throws IOException {
-    Path sourceDir = stagingDir.resolve(source);
+    Path sourceDir = sourceDir(source);
     if (!Files.isDirectory(sourceDir)) {
       log.warn("StagingDirectoryWatcher.runSource: no directory for source '{}'", source);
       return 0;
@@ -383,14 +384,30 @@ public class StagingDirectoryWatcher {
    * @param since only files modified at or after this instant (less a small slack) are considered
    * @return the number of eligible files processed; 0 if the source directory doesn't exist
    * @throws IOException if the directory walk fails
+   * @throws IllegalArgumentException if {@code source} is not a single directory name under staging
    */
   public int ingestRecentlyModified(String source, Instant since) throws IOException {
-    Path sourceDir = stagingDir.resolve(source);
+    Path sourceDir = sourceDir(source);
     if (!Files.isDirectory(sourceDir)) {
       log.warn("StagingDirectoryWatcher.ingestRecentlyModified: no directory for '{}'", source);
       return 0;
     }
     return ingestTree(sourceDir, "fetch", since.minus(MTIME_SLACK));
+  }
+
+  /**
+   * The staging subdirectory for a source name. The name comes from an HTTP path variable, so it
+   * must be exactly one directory directly under the staging root: {@code resolve()} of an absolute
+   * path, or of one with {@code ..}, would otherwise walk outside staging, where the
+   * staging-relative filters (excluded sources, hts-cache) don't apply.
+   */
+  private Path sourceDir(String source) {
+    Path root = stagingDir.normalize();
+    Path dir = source == null || source.isBlank() ? root : root.resolve(source).normalize();
+    if (!root.equals(dir.getParent())) {
+      throw new IllegalArgumentException("Not a source under staging: '" + source + "'");
+    }
+    return dir;
   }
 
   /**
@@ -414,7 +431,7 @@ public class StagingDirectoryWatcher {
   }
 
   /** Runs {@link #sweep} such that no exception can cancel the scheduled repetition. */
-  private void sweepSafely() {
+  void sweepSafely() {
     try {
       sweep();
     } catch (RuntimeException e) {
@@ -503,8 +520,9 @@ public class StagingDirectoryWatcher {
     log.info("StagingDirectoryWatcher: initial scan complete, processed {} files", count);
   }
 
+  /** The watch-event loop; package-private so tests can drive it with a fake watch service. */
   @SuppressWarnings("unchecked")
-  private void pollLoop(WatchService watcher) {
+  void pollLoop(WatchService watcher) {
     while (true) {
       WatchKey key;
       try {

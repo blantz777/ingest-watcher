@@ -4,7 +4,7 @@ A Spring Boot service that monitors staging directories for new content, parses 
 with Apache Tika, generates embeddings with AllMiniLM-L6-v2, and stores them in Qdrant for
 RAG retrieval by the [AI Router](http://defiant.blantz.net:8080/).
 
-Runs on `10.0.1.252:8081`. Dashboard: [http://10.0.1.252:8081/](http://10.0.1.252:8081/)
+Runs on mini3 (`10.0.1.248:8081`). Dashboard: [http://10.0.1.248:8081/](http://10.0.1.248:8081/)
 
 ## How it works
 
@@ -16,16 +16,26 @@ Runs on `10.0.1.252:8081`. Dashboard: [http://10.0.1.252:8081/](http://10.0.1.25
 
 ## Build
 
+Through the cluster's composite build (rag-common comes from source):
+
 ```bash
-./gradlew bootJar
+cd ~/git/ai/cluster-build
+./check-all.sh ingest-watcher
+./gradlew :ingest-watcher:bootJar
 ```
 
 ## Deploy
 
+The service runs on mini3 as the launchd login agent `com.lantz.ingest-watcher`
+(`scripts/com.lantz.ingest-watcher.plist`). From defiant:
+
 ```bash
-scp build/libs/ingest-watcher-*.jar brian@10.0.1.252:~/ingest/lib/
-ssh brian@10.0.1.252 '~/ingest/scripts/run.sh'
+./deploy.sh      # check + build via cluster-build, copy jar and run.sh to mini3, restart
+./restart.sh     # restart only: ssh mini3 launchctl kickstart, then wait for /ingest/status
 ```
+
+Feed scripts, base scripts and the crontab are not copied by `deploy.sh`; `scp` them when they
+change.
 
 ## Adding a new feed
 
@@ -48,7 +58,7 @@ ssh brian@10.0.1.252 '~/ingest/scripts/run.sh'
 
 ```bash
 chmod +x scripts/feeds/{source}.sh
-scp scripts/feeds/{source}.sh brian@10.0.1.252:~/ingest/scripts/feeds/
+scp scripts/feeds/{source}.sh brian@10.0.1.248:~/ingest/scripts/feeds/
 ```
 
 The source appears on the dashboard immediately with a Fetch button — no restart needed.
@@ -71,7 +81,9 @@ Reinstall: `crontab ~/ingest/scripts/crontab.txt`
 | `scripts/fetch-rss.sh` | Downloads an RSS/Atom feed via curl |
 | `scripts/fetch-httrack.sh` | Mirrors a site with HTTrack |
 | `scripts/crontab.txt` | Full cron schedule (US Eastern local times) |
-| `scripts/run.sh` | Launch script for the server |
+| `scripts/fetch-wikidump.sh` | Downloads a Fandom XML dump and converts it to Markdown (`scripts/wikidump/`) |
+| `scripts/run.sh` | Launch script for the server (run by the launchd agent) |
+| `scripts/com.lantz.ingest-watcher.plist` | launchd login agent definition |
 
 ## Configuration
 
@@ -82,8 +94,8 @@ See `src/main/resources/application.properties`. Key settings:
 | `ingest.staging-dir` | `~/ingest/staging` |
 | `ingest.status-dir` | `~/ingest/status` |
 | `fetch.script-dir` | `~/ingest/scripts/feeds` |
-| `qdrant.host` | `10.0.0.254` |
-| `qdrant.collection` | `documents` |
+| `qdrant.host` | `10.0.0.254` (gRPC port 6334) |
+| `qdrant.collection` | `documents_v2` |
 
 ## Exploring the codebase
 

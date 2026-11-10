@@ -3,11 +3,14 @@ package com.lantz.ingest.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -155,18 +158,27 @@ class IngestionServiceTest {
 
     assertThat(source.resolve("tiny.txt.sha256")).exists();
     verify(store, times(0)).upsert(anyList(), anyList(), anyList());
+    // A previous, longer version of the file is no longer current.
+    verify(store).deleteByPath("npr/tiny.txt");
+    verify(store, never()).deleteByPathExcept(any(), anyCollection());
+  }
+
+  /** The content hash {@link ChangeDetector#check} computes (it has no side effects). */
+  private static String hashOf(Path file) {
+    return new ChangeDetector().check(file).hash();
   }
 
   @SuppressWarnings("unchecked")
   @Test
-  void changedFileReplacesItsPreviousChunksUnderStableIds() throws Exception {
+  void changedFileIsWrittenUnderNewIdsAndThenItsPreviousVersionIsDeleted() throws Exception {
     Path f = prose("feed.xml.txt");
+    String firstHash = hashOf(f);
     org.mockito.ArgumentCaptor<List<String>> ids = org.mockito.ArgumentCaptor.forClass(List.class);
     org.mockito.ArgumentCaptor<List<TextSegment>> segs =
         org.mockito.ArgumentCaptor.forClass(List.class);
 
     service.ingest(f, "watcher");
-    verify(store).deleteByPath("npr/feed.xml.txt");
+    verify(store, never()).deleteByPath(any());
     // Tika may deliver the text in several reads, so there can be several upserts per ingest.
     verify(store, org.mockito.Mockito.atLeastOnce())
         .upsert(ids.capture(), anyList(), segs.capture());
@@ -175,16 +187,23 @@ class IngestionServiceTest {
 
     org.mockito.Mockito.clearInvocations(store);
     Files.writeString(f, "Entirely different words now appear here. ".repeat(40));
+    String secondHash = hashOf(f);
     service.ingest(f, "watcher");
-    verify(store).deleteByPath("npr/feed.xml.txt");
     org.mockito.ArgumentCaptor<List<String>> idsAfter =
         org.mockito.ArgumentCaptor.forClass(List.class);
     verify(store, org.mockito.Mockito.atLeastOnce())
         .upsert(idsAfter.capture(), anyList(), anyList());
+    List<String> allIdsAfter = idsAfter.getAllValues().stream().flatMap(List::stream).toList();
 
-    // same document, same chunk position -> same point id, so the upsert overwrites
-    assertThat(firstId).isEqualTo(IngestionService.chunkId("npr/feed.xml.txt", 0));
-    assertThat(idsAfter.getAllValues().get(0).get(0)).isEqualTo(firstId);
+    // The content hash is part of the id, so the new version is written beside the old one...
+    assertThat(firstHash).isNotEqualTo(secondHash);
+    assertThat(firstId).isEqualTo(IngestionService.chunkId("npr/feed.xml.txt", firstHash, 0));
+    assertThat(allIdsAfter.get(0))
+        .isEqualTo(IngestionService.chunkId("npr/feed.xml.txt", secondHash, 0))
+        .isNotEqualTo(firstId);
+    // ...and only then is everything else stored for the path (the old version) deleted.
+    verify(store).deleteByPathExcept("npr/feed.xml.txt", allIdsAfter);
+    verify(store, never()).deleteByPath(any());
     assertThat(seg.metadata().getString("path")).isEqualTo("npr/feed.xml.txt");
     assertThat(seg.metadata().getString("source")).isEqualTo("npr");
     assertThat(seg.metadata().getString("text_hash")).hasSize(64);
@@ -214,7 +233,269 @@ class IngestionServiceTest {
 
     service.ingest(f, "watcher");
 
-    // once before writing, once to clean up after the failure
-    verify(store, times(2)).deleteByPath("npr/feed.xml.txt");
+    // Nothing of the new version was written, so nothing is removed, and the previous version
+    // (whatever is stored for the path) is left alone.
+    verify(store).deleteIds(List.of());
+    verify(store, never()).deleteByPath(any());
+    verify(store, never()).deleteByPathExcept(any(), anyCollection());
+  }
+
+  /** A reader that hands out one piece per {@code read} call, like Tika streaming a big file. */
+  private static java.io.Reader piecewise(String... pieces) {
+    return new java.io.Reader() {
+      private int next;
+
+      @Override
+      public int read(char[] buf, int off, int len) {
+        if (next == pieces.length) return -1;
+        String piece = pieces[next++];
+        piece.getChars(0, piece.length(), buf, off);
+        return piece.length();
+      }
+
+      @Override
+      public void close() {
+        // nothing to release
+      }
+    };
+  }
+
+  private static String[] threeDistinctPieces() {
+    return new String[] {
+      "Alpha apples arrive at the annual autumn market. ".repeat(14),
+      "Bravo bears build bridges beside the broad river. ".repeat(14),
+      "Charlie cats climb cedar trees in the cold canyon. ".repeat(14)
+    };
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void failureMidIngestDeletesExactlyTheIdsWrittenSoFarAndKeepsThePreviousVersion()
+      throws Exception {
+    Path f = prose("big.txt");
+    DocumentParser parser = mock(DocumentParser.class);
+    when(parser.streamingReader(f)).thenReturn(piecewise(threeDistinctPieces()));
+    IngestionService svc = serviceWith(parser, new ChangeDetector(), dir);
+    org.mockito.ArgumentCaptor<List<String>> ids = org.mockito.ArgumentCaptor.forClass(List.class);
+    // The first batch is written, the second fails.
+    doAnswer(inv -> null)
+        .doThrow(new RuntimeException("qdrant down"))
+        .when(store)
+        .upsert(ids.capture(), anyList(), anyList());
+
+    svc.ingest(f, "watcher");
+
+    List<String> firstBatch = ids.getAllValues().get(0);
+    assertThat(firstBatch).isNotEmpty();
+    assertThat(ids.getAllValues()).hasSize(2);
+    verify(store).deleteIds(firstBatch);
+    verify(store, never()).deleteByPath(any());
+    verify(store, never()).deleteByPathExcept(any(), anyCollection());
+    assertThat(count("ingest.errors")).isEqualTo(1);
+    assertThat(source.resolve("big.txt.sha256")).doesNotExist();
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void successfulIngestDeletesThePreviousVersionKeepingEveryWrittenId() throws Exception {
+    Path f = prose("big.txt");
+    DocumentParser parser = mock(DocumentParser.class);
+    when(parser.streamingReader(f)).thenReturn(piecewise(threeDistinctPieces()));
+    IngestionService svc = serviceWith(parser, new ChangeDetector(), dir);
+    org.mockito.ArgumentCaptor<List<String>> ids = org.mockito.ArgumentCaptor.forClass(List.class);
+
+    svc.ingest(f, "watcher");
+
+    var order = inOrder(store);
+    order.verify(store, times(3)).upsert(ids.capture(), anyList(), anyList());
+    List<String> all = ids.getAllValues().stream().flatMap(List::stream).toList();
+    assertThat(all).doesNotHaveDuplicates().hasSizeGreaterThanOrEqualTo(3);
+    order.verify(store).deleteByPathExcept("npr/big.txt", all);
+    verify(store, never()).deleteIds(anyCollection());
+    verify(store, never()).deleteByPath(any());
+    assertThat(source.resolve("big.txt.sha256")).exists();
+  }
+
+  private IngestionService serviceWith(DocumentParser parser, ChangeDetector detector, Path root) {
+    return new IngestionService(
+        parser, detector, new IngestActivityTracker(), registry, mockModel(), store, root);
+  }
+
+  @Test
+  void productionConstructorUsesTheSharedEmbeddingModelAndPreparesTheCollection() throws Exception {
+    IngestionService prod =
+        new IngestionService(
+            new DocumentParser(),
+            new ChangeDetector(),
+            new IngestActivityTracker(),
+            registry,
+            store,
+            dir.toString());
+
+    prod.ensureCollection();
+    verify(store).ensureCollection(com.lantz.rag.RagContract.DIMENSION);
+
+    // A Qdrant failure at startup is logged, not thrown, so the app still comes up.
+    doThrow(new RuntimeException("qdrant down")).when(store).ensureCollection(anyInt());
+    prod.ensureCollection();
+  }
+
+  @Test
+  void singleArgumentIngestIsAWatcherIngest() throws Exception {
+    IngestActivityTracker tracker = new IngestActivityTracker();
+    IngestionService svc =
+        new IngestionService(
+            new DocumentParser(), new ChangeDetector(), tracker, registry, mockModel(), store, dir);
+
+    svc.ingest(prose("feed.xml.txt"));
+
+    assertThat(tracker.getLog()).hasSize(1);
+    assertThat(tracker.getLog().get(0).trigger()).isEqualTo("watcher");
+    assertThat(tracker.getLog().get(0).status()).isEqualTo("ok");
+  }
+
+  private static EmbeddingModel mockModel() {
+    EmbeddingModel model = mock(EmbeddingModel.class);
+    when(model.embedAll(anyList()))
+        .thenAnswer(
+            inv -> {
+              List<Embedding> out = new ArrayList<>();
+              for (Object ignored : inv.<List<?>>getArgument(0)) {
+                out.add(Embedding.from(new float[] {1f}));
+              }
+              return Response.from(out);
+            });
+    return model;
+  }
+
+  @Test
+  void filesReachedThroughASymlinkedRootAreKeyedRelativeToTheRealRoot() throws Exception {
+    Path link = Files.createSymbolicLink(dir.getParent().resolve(dir.getFileName() + "-link"), dir);
+    try {
+      IngestionService svc = serviceWith(new DocumentParser(), new ChangeDetector(), link);
+      prose("feed.xml.txt");
+
+      svc.ingest(link.resolve("npr/feed.xml.txt"), "manual");
+
+      verify(store).deleteByPathExcept(eq("npr/feed.xml.txt"), anyCollection());
+    } finally {
+      Files.delete(link);
+    }
+  }
+
+  @Test
+  void filesAtTheRootOrOutsideItBelongToTheRootSource() throws Exception {
+    IngestActivityTracker tracker = new IngestActivityTracker();
+    IngestionService svc =
+        new IngestionService(
+            new DocumentParser(),
+            new ChangeDetector(),
+            tracker,
+            registry,
+            mockModel(),
+            store,
+            dir.resolve("npr"));
+    // Directly in the staging root.
+    Path atRoot = prose("top.txt");
+    // Outside the staging root entirely: the absolute path is used as the key.
+    Path outside = Files.writeString(dir.resolve("outside.txt"), Files.readString(atRoot));
+
+    svc.ingest(atRoot, "manual");
+    svc.ingest(outside, "manual");
+
+    verify(store).deleteByPathExcept(eq("top.txt"), anyCollection());
+    verify(store).deleteByPathExcept(eq(outside.toRealPath().toString()), anyCollection());
+    assertThat(tracker.getLog()).extracting(e -> e.source()).containsOnly("root");
+  }
+
+  @Test
+  void missingStagingRootFallsBackToTheAbsolutePath() throws Exception {
+    Path missing = dir.resolve("not-yet/../staging");
+    IngestionService svc = serviceWith(new DocumentParser(), new ChangeDetector(), missing);
+    Path staged = Files.createDirectories(dir.resolve("staging/npr")).resolve("a.txt");
+    Files.writeString(staged, "The quick brown fox jumps over the lazy dog. ".repeat(40));
+
+    // The root did not exist when the service was built, so it is kept as the normalized
+    // absolute path; files under it are still keyed relative to it.
+    svc.ingest(staged, "manual");
+
+    verify(store).deleteByPathExcept(eq("npr/a.txt"), anyCollection());
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void repeatedChunksWithinOneFileAreStoredOnce() throws Exception {
+    // One unbroken run of a single character: the splitter cuts it into identical pieces.
+    Path f = source.resolve("repeats.txt");
+    Files.writeString(f, "x".repeat(12_000));
+    org.mockito.ArgumentCaptor<List<TextSegment>> segs =
+        org.mockito.ArgumentCaptor.forClass(List.class);
+
+    service.ingest(f, "watcher");
+
+    verify(store, org.mockito.Mockito.atLeastOnce()).upsert(anyList(), anyList(), segs.capture());
+    List<String> texts =
+        segs.getAllValues().stream().flatMap(List::stream).map(TextSegment::text).toList();
+    assertThat(texts).doesNotHaveDuplicates().hasSizeLessThan(4);
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void unhashableFileIsStillIngestedWithABlankDocHashAndNotCommitted() throws Exception {
+    Path f = prose("feed.xml.txt");
+    ChangeDetector detector = mock(ChangeDetector.class);
+    when(detector.check(f)).thenReturn(new ChangeDetector.Check(true, null));
+    IngestionService svc = serviceWith(new DocumentParser(), detector, dir);
+    org.mockito.ArgumentCaptor<List<TextSegment>> segs =
+        org.mockito.ArgumentCaptor.forClass(List.class);
+
+    svc.ingest(f, "watcher");
+
+    verify(store, org.mockito.Mockito.atLeastOnce()).upsert(anyList(), anyList(), segs.capture());
+    assertThat(segs.getValue().get(0).metadata().getString("doc_hash")).isEmpty();
+    verify(detector).commit(f, null);
+  }
+
+  @Test
+  void documentWithNoTextIsCountedAsAnErrorAndNotCommitted() throws Exception {
+    Path f = prose("empty.pdf.txt");
+    DocumentParser parser = mock(DocumentParser.class);
+    when(parser.streamingReader(f)).thenReturn(new java.io.StringReader(""));
+    IngestionService svc = serviceWith(parser, new ChangeDetector(), dir);
+
+    svc.ingest(f, "watcher");
+
+    assertThat(count("ingest.errors")).isEqualTo(1);
+    assertThat(count("ingest.files.ingested")).isZero();
+    assertThat(source.resolve("empty.pdf.txt.sha256")).doesNotExist();
+    // Nothing was written, so everything stored for the path goes.
+    verify(store).deleteByPathExcept("npr/empty.pdf.txt", List.of());
+  }
+
+  @Test
+  void parserThatYieldsNoReaderIsAnError() throws Exception {
+    Path f = prose("odd.txt");
+    DocumentParser parser = mock(DocumentParser.class);
+    when(parser.streamingReader(f)).thenReturn(null);
+    IngestionService svc = serviceWith(parser, new ChangeDetector(), dir);
+
+    svc.ingest(f, "watcher");
+
+    assertThat(count("ingest.errors")).isEqualTo(1);
+    assertThat(source.resolve("odd.txt.sha256")).doesNotExist();
+  }
+
+  @Test
+  void failedCleanupAfterAFailedIngestIsOnlyLogged() throws Exception {
+    Path f = prose("feed.xml.txt");
+    doThrow(new RuntimeException("qdrant down"))
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
+    doThrow(new RuntimeException("still down")).when(store).deleteIds(anyCollection());
+
+    service.ingest(f, "watcher");
+
+    assertThat(count("ingest.errors")).isEqualTo(1);
+    verify(store).deleteIds(anyCollection());
   }
 }

@@ -1,6 +1,7 @@
 # Ingest Watcher
 
-Spring Boot 3.x application running on `brian@10.0.1.248:8081` (mini3). Watches staging directories
+Spring Boot 3.5.16 application running on mini3 (`10.0.1.248:8081`, `cluster.ingest.url`), an Intel
+Mac Mini. Watches staging directories
 for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2, and upserts into
 Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
@@ -10,18 +11,36 @@ to the Qdrant collection Ai-router reads via the same `AllMiniLmL6V2EmbeddingMod
 drift between the two embedding models is a real (if unlikely) risk of producing vectors that are no
 longer comparable in the shared collection.
 
+The Qdrant contract itself (payload keys, 384-dim cosine collection settings, the embedding model
+and the 2048/256 splitter) comes from `~/git/ai/rag-common` (`com.lantz:rag-common:1.0.0`), which
+Ai-router reads with too; change it there so writer and reader cannot drift. Inside the composite
+build (`~/git/ai/cluster-build`) rag-common is substituted from source; a standalone build here
+resolves it from `~/.m2` (`./gradlew publishLibraries` in cluster-build).
+
+Pins in `build.gradle`: Logback forced to 1.5.34; DJL (`ai.djl:api`, tokenizers) forced to 0.28.0
+because later releases dropped the osx-x86_64 native tokenizers mini3 needs.
+
 ## Build & deploy
 
 ```bash
-./gradlew bootJar
-scp build/libs/ingest-watcher-*.jar brian@10.0.1.248:~/ingest/lib/
-scp scripts/feeds/*.sh brian@10.0.1.248:~/ingest/scripts/feeds/
-ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/feeds/*.sh && ~/ingest/scripts/run.sh'
+cd ~/git/ai/cluster-build
+./check-all.sh ingest-watcher            # rag-common + this repo: Spotless, PMD, tests, coverage
+./gradlew :ingest-watcher:bootJar
 ```
 
-Deploy base scripts when changed:
+The service runs on mini3 as the launchd **login agent** `com.lantz.ingest-watcher`
+(`scripts/com.lantz.ingest-watcher.plist`, which runs `~/ingest/scripts/run.sh`; `KeepAlive`
+relaunches it). `./deploy.sh` (run on defiant) checks and builds through cluster-build, copies the
+jar and `scripts/run.sh` to `mini3:~/ingest/`, then calls `./restart.sh`, which does
+`ssh mini3 launchctl kickstart -k gui/<uid>/com.lantz.ingest-watcher` and waits for
+`/ingest/status`. Claude does not run either — deploying and restarting is left to the user.
+
+`deploy.sh` does not copy the feed/base scripts or the crontab (those lines are commented out);
+copy them by hand when they change:
 ```bash
-scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.248:~/ingest/scripts/
+scp scripts/feeds/*.sh brian@10.0.1.248:~/ingest/scripts/feeds/
+scp scripts/fetch-rss.sh scripts/fetch-httrack.sh scripts/fetch-wikidump.sh brian@10.0.1.248:~/ingest/scripts/
+ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh'
 ```
 
 ## Server layout
@@ -29,8 +48,9 @@ scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.248:~/ingest/scri
 ```
 ~/ingest/
 ├── lib/ingest-watcher-*.jar   deployed JAR
+├── logs/ingest.log            app log (previous run kept as ingest.log.last)
 ├── scripts/
-│   ├── run.sh                  launch script
+│   ├── run.sh                  launch script (run by the launchd agent)
 │   ├── fetch-rss.sh            base RSS fetcher (curl → staging)
 │   ├── fetch-httrack.sh        base HTTrack mirror wrapper
 │   └── feeds/                  per-feed trigger scripts (one per source)
@@ -55,7 +75,7 @@ scp scripts/fetch-rss.sh scripts/fetch-httrack.sh brian@10.0.1.248:~/ingest/scri
 | `fetch.long-running-sources` | the HTTrack mirrors | Sources on the separate long-running fetch lane. **A new HTTrack mirror source must be added here** or it will share (and block) the RSS lane |
 | `fetch.timeout-seconds` | `1800` | Kill a quick-lane fetch (RSS curl) that runs longer than this |
 | `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
-| `qdrant.host` | `10.0.0.254` | Qdrant gRPC host (port 6334) |
+| `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
 | `qdrant.collection` | `documents_v2` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection |
 
 ## How files get ingested

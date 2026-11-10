@@ -51,4 +51,20 @@ class IngestActivityTrackerTest {
     tracker.finished("/a", "src", "startup", java.time.Instant.now(), "skipped", 0);
     assertThat(tracker.getLog()).isEmpty();
   }
+
+  @Test
+  void logsAreCappedNewestFirstAndSkippedIngestsAreNotLogged() {
+    java.time.Instant t = java.time.Instant.now();
+    for (int i = 0; i < 205; i++) {
+      tracker.finished("/f" + i, "src", "sweep", t, "ok", i);
+      tracker.fetchFinished("src" + i, t, "ok");
+    }
+    tracker.finished("/skipped", "src", "sweep", t, "skipped", 0);
+
+    assertThat(tracker.getLog()).hasSize(200);
+    assertThat(tracker.getLog().get(0).path()).isEqualTo("/f204");
+    assertThat(tracker.getLog().get(199).path()).isEqualTo("/f5");
+    assertThat(tracker.getFetchLog()).hasSize(200);
+    assertThat(tracker.getFetchLog().get(0).source()).isEqualTo("src204");
+  }
 }

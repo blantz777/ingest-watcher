@@ -1,0 +1,270 @@
+package com.lantz.ingest.store;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.google.common.util.concurrent.Futures;
+import com.lantz.rag.RagContract;
+import dev.langchain4j.data.embedding.Embedding;
+import dev.langchain4j.data.segment.TextSegment;
+import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
+import io.qdrant.client.PointIdFactory;
+import io.qdrant.client.QdrantClient;
+import io.qdrant.client.ValueFactory;
+import io.qdrant.client.grpc.Collections.CollectionConfig;
+import io.qdrant.client.grpc.Collections.CollectionInfo;
+import io.qdrant.client.grpc.Collections.CollectionOperationResponse;
+import io.qdrant.client.grpc.Collections.CollectionParams;
+import io.qdrant.client.grpc.Collections.CreateCollection;
+import io.qdrant.client.grpc.Collections.Distance;
+import io.qdrant.client.grpc.Collections.PayloadSchemaType;
+import io.qdrant.client.grpc.Collections.VectorParams;
+import io.qdrant.client.grpc.Collections.VectorsConfig;
+import io.qdrant.client.grpc.Common.Filter;
+import io.qdrant.client.grpc.Common.PointId;
+import io.qdrant.client.grpc.Points.RetrievedPoint;
+import io.qdrant.client.grpc.Points.ScrollPoints;
+import io.qdrant.client.grpc.Points.ScrollResponse;
+import io.qdrant.client.grpc.Points.UpdateResult;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class ChunkStoreTest {
+
+  private final QdrantClient client = mock(QdrantClient.class);
+  private final QdrantEmbeddingStore embeddingStore = mock(QdrantEmbeddingStore.class);
+  private ChunkStore store;
+
+  @BeforeEach
+  void setUp() {
+    store = new ChunkStore(client, embeddingStore, "docs");
+    when(client.createPayloadIndexAsync(
+            anyString(), anyString(), any(), any(), any(), any(), any()))
+        .thenReturn(Futures.immediateFuture(null));
+  }
+
+  private static CollectionInfo info(int size, Distance distance) {
+    return CollectionInfo.newBuilder()
+        .setConfig(
+            CollectionConfig.newBuilder()
+                .setParams(
+                    CollectionParams.newBuilder()
+                        .setVectorsConfig(
+                            VectorsConfig.newBuilder()
+                                .setParams(
+                                    VectorParams.newBuilder()
+                                        .setSize(size)
+                                        .setDistance(distance)))))
+        .build();
+  }
+
+  private void verifyIndexesEnsured() {
+    for (String field : RagContract.KEYWORD_INDEXED) {
+      verify(client)
+          .createPayloadIndexAsync(
+              eq("docs"),
+              eq(field),
+              eq(PayloadSchemaType.Keyword),
+              isNull(),
+              eq(true),
+              isNull(),
+              isNull());
+    }
+  }
+
+  @Test
+  void publicConstructorBuildsAClientWithAndWithoutAnApiKey() {
+    // Building the gRPC channel is lazy: nothing connects until a call is made.
+    assertThat(new ChunkStore("localhost", 6334, "docs", "secret")).isNotNull();
+    assertThat(new ChunkStore("localhost", 6334, "docs", "")).isNotNull();
+    assertThat(new ChunkStore("localhost", 6334, "docs", null)).isNotNull();
+  }
+
+  @Test
+  void missingCollectionIsCreatedWithIndexes() throws Exception {
+    when(client.collectionExistsAsync("docs")).thenReturn(Futures.immediateFuture(false));
+    when(client.createCollectionAsync(any(CreateCollection.class)))
+        .thenReturn(Futures.immediateFuture(CollectionOperationResponse.getDefaultInstance()));
+
+    store.ensureCollection(384);
+
+    ArgumentCaptor<CreateCollection> req = ArgumentCaptor.forClass(CreateCollection.class);
+    verify(client).createCollectionAsync(req.capture());
+    CreateCollection c = req.getValue();
+    assertThat(c.getCollectionName()).isEqualTo("docs");
+    assertThat(c.getVectorsConfig().getParams().getSize()).isEqualTo(384);
+    assertThat(c.getVectorsConfig().getParams().getDistance()).isEqualTo(RagContract.DISTANCE);
+    assertThat(c.getVectorsConfig().getParams().getOnDisk()).isTrue();
+    assertThat(c.getQuantizationConfig().getScalar().getAlwaysRam()).isTrue();
+    assertThat(c.getOnDiskPayload()).isTrue();
+    verifyIndexesEnsured();
+  }
+
+  @Test
+  void existingMatchingCollectionIsLeftAloneButIndexesAreEnsured() throws Exception {
+    when(client.collectionExistsAsync("docs")).thenReturn(Futures.immediateFuture(true));
+    when(client.getCollectionInfoAsync("docs"))
+        .thenReturn(Futures.immediateFuture(info(384, Distance.Cosine)));
+
+    store.ensureCollection(384);
+
+    verify(client, never()).createCollectionAsync(any(CreateCollection.class));
+    verifyIndexesEnsured();
+  }
+
+  @Test
+  void existingMismatchedCollectionIsOnlyLoggedNotRecreated() throws Exception {
+    when(client.collectionExistsAsync("docs")).thenReturn(Futures.immediateFuture(true));
+    when(client.getCollectionInfoAsync("docs"))
+        .thenReturn(Futures.immediateFuture(info(768, Distance.Cosine)));
+
+    store.ensureCollection(384);
+
+    verify(client, never()).createCollectionAsync(any(CreateCollection.class));
+    verifyIndexesEnsured();
+  }
+
+  @Test
+  void unreachableQdrantPropagatesFromEnsureCollection() {
+    when(client.collectionExistsAsync("docs"))
+        .thenReturn(Futures.immediateFailedFuture(new RuntimeException("down")));
+
+    assertThatThrownBy(() -> store.ensureCollection(384))
+        .isInstanceOf(ExecutionException.class)
+        .hasMessageContaining("down");
+  }
+
+  @Test
+  void upsertDelegatesToTheEmbeddingStore() {
+    List<String> ids = List.of("id");
+    List<Embedding> embeddings = List.of(Embedding.from(new float[] {1f}));
+    List<TextSegment> segments = List.of(TextSegment.from("text"));
+
+    store.upsert(ids, embeddings, segments);
+
+    verify(embeddingStore).addAll(ids, embeddings, segments);
+  }
+
+  @Test
+  void deleteByPathFiltersOnThePathKeyword() throws Exception {
+    when(client.deleteAsync(eq("docs"), any(Filter.class)))
+        .thenReturn(Futures.immediateFuture(UpdateResult.getDefaultInstance()));
+
+    store.deleteByPath("npr/feed.xml");
+
+    ArgumentCaptor<Filter> filter = ArgumentCaptor.forClass(Filter.class);
+    verify(client).deleteAsync(eq("docs"), filter.capture());
+    assertThat(filter.getValue().getMust(0).getField().getKey()).isEqualTo(RagContract.PATH);
+    assertThat(filter.getValue().getMust(0).getField().getMatch().getKeyword())
+        .isEqualTo("npr/feed.xml");
+  }
+
+  private static final String ID_A = "0b6f5d4e-3c2b-4a19-8e7f-6d5c4b3a2918";
+  private static final String ID_B = "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d";
+
+  @Test
+  void deleteByPathExceptKeepsTheGivenIds() throws Exception {
+    when(client.deleteAsync(eq("docs"), any(Filter.class)))
+        .thenReturn(Futures.immediateFuture(UpdateResult.getDefaultInstance()));
+
+    store.deleteByPathExcept("npr/feed.xml", List.of(ID_A, ID_B));
+
+    ArgumentCaptor<Filter> filter = ArgumentCaptor.forClass(Filter.class);
+    verify(client).deleteAsync(eq("docs"), filter.capture());
+    Filter f = filter.getValue();
+    assertThat(f.getMustCount()).isEqualTo(1);
+    assertThat(f.getMust(0).getField().getKey()).isEqualTo(RagContract.PATH);
+    assertThat(f.getMust(0).getField().getMatch().getKeyword()).isEqualTo("npr/feed.xml");
+    assertThat(f.getMustNotCount()).isEqualTo(1);
+    assertThat(f.getMustNot(0).getHasId().getHasIdList())
+        .containsExactly(
+            PointIdFactory.id(UUID.fromString(ID_A)), PointIdFactory.id(UUID.fromString(ID_B)));
+  }
+
+  @Test
+  void deleteByPathExceptWithNothingToKeepDeletesTheWholePath() throws Exception {
+    when(client.deleteAsync(eq("docs"), any(Filter.class)))
+        .thenReturn(Futures.immediateFuture(UpdateResult.getDefaultInstance()));
+
+    store.deleteByPathExcept("npr/feed.xml", List.of());
+
+    ArgumentCaptor<Filter> filter = ArgumentCaptor.forClass(Filter.class);
+    verify(client).deleteAsync(eq("docs"), filter.capture());
+    assertThat(filter.getValue().getMust(0).getField().getMatch().getKeyword())
+        .isEqualTo("npr/feed.xml");
+    assertThat(filter.getValue().getMustNotCount()).isZero();
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void deleteIdsDeletesThosePoints() throws Exception {
+    when(client.deleteAsync(eq("docs"), org.mockito.ArgumentMatchers.<PointId>anyList()))
+        .thenReturn(Futures.immediateFuture(UpdateResult.getDefaultInstance()));
+
+    store.deleteIds(List.of(ID_A, ID_B));
+
+    ArgumentCaptor<List<PointId>> ids = ArgumentCaptor.forClass(List.class);
+    verify(client).deleteAsync(eq("docs"), ids.capture());
+    assertThat(ids.getValue())
+        .containsExactly(
+            PointIdFactory.id(UUID.fromString(ID_A)), PointIdFactory.id(UUID.fromString(ID_B)));
+  }
+
+  @Test
+  void deleteIdsWithNoIdsDoesNothing() throws Exception {
+    store.deleteIds(List.of());
+    verifyNoInteractions(client);
+  }
+
+  @Test
+  void noHashesMeansNoLookup() throws Exception {
+    assertThat(store.existingTextHashes(List.of(), "npr/a")).isEmpty();
+    verifyNoInteractions(client);
+  }
+
+  private static RetrievedPoint point(String hash) {
+    RetrievedPoint.Builder p = RetrievedPoint.newBuilder().setId(PointIdFactory.id(1));
+    if (hash != null) p.putPayload(RagContract.TEXT_HASH, ValueFactory.value(hash));
+    return p.build();
+  }
+
+  @Test
+  void existingTextHashesPagesThroughEveryScrollPage() throws Exception {
+    ScrollResponse first =
+        ScrollResponse.newBuilder()
+            .addResult(point("h1"))
+            .addResult(point(null))
+            .setNextPageOffset(PointIdFactory.id(42))
+            .build();
+    ScrollResponse second = ScrollResponse.newBuilder().addResult(point("h2")).build();
+    when(client.scrollAsync(any(ScrollPoints.class)))
+        .thenReturn(Futures.immediateFuture(first), Futures.immediateFuture(second));
+
+    Set<String> found = store.existingTextHashes(List.of("h1", "h2", "h3"), "npr/a");
+
+    assertThat(found).containsExactlyInAnyOrder("h1", "h2");
+    ArgumentCaptor<ScrollPoints> req = ArgumentCaptor.forClass(ScrollPoints.class);
+    verify(client, times(2)).scrollAsync(req.capture());
+    ScrollPoints firstReq = req.getAllValues().get(0);
+    assertThat(firstReq.getCollectionName()).isEqualTo("docs");
+    assertThat(firstReq.hasOffset()).isFalse();
+    assertThat(firstReq.getFilter().getMustNot(0).getField().getMatch().getKeyword())
+        .isEqualTo("npr/a");
+    assertThat(req.getAllValues().get(1).getOffset()).isEqualTo(PointIdFactory.id(42));
+  }
+}

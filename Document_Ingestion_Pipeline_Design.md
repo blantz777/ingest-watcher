@@ -2,6 +2,9 @@
 
 **Ai-Router Cluster — Automated RAG Knowledge Base Population (June 2026)**
 
+> **Status:** original design, implemented as `ingest-watcher`. For the current behaviour
+> (collection `documents_v2`, dedupe by path, fetch lanes, wiki dumps, deploy) see `CLAUDE.md`.
+
 ---
 
 ## 1. Overview
@@ -11,7 +14,7 @@ This document describes a two-stage automated ingestion pipeline that:
 1. **Fetches** content from websites and remote directories into a local staging area using standard tools (HTTrack, rclone, wget, RSS fetch scripts)
 2. **Ingests** staged files into Qdrant via chunking, embedding, and upsert — populating the RAG knowledge base that `FastAgent`, `RagAgent`, `PlannerAgent`, and `CoderAgent` query at inference time
 
-The pipeline runs on **Intel Mini #1 (10.0.1.252)**, which is freed from inference duties once the Mac Studio M2 Max takes over Planner and Coder roles. The Qdrant instance at `10.0.0.254:6334` (gRPC) is already operational and used by the router's content retriever.
+The pipeline runs on **mini3**, an Intel Mac Mini (`10.0.1.248`) with no inference duties. The Qdrant instance on the NAS at `10.0.0.254:6334` (gRPC) is already operational and used by the router's content retriever.
 
 ---
 
@@ -19,7 +22,7 @@ The pipeline runs on **Intel Mini #1 (10.0.1.252)**, which is freed from inferen
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                  Intel Mini #1  (10.0.1.252)            │
+│                  mini3  (10.0.1.248)                    │
 │                                                         │
 │  ┌──────────────┐    ┌──────────────────────────────┐   │
 │  │  Fetch Layer │    │     Ingestion Watcher        │   │
@@ -186,14 +189,14 @@ wget --recursive \
 
 ## 5. Ingestion Watcher Service
 
-A lightweight Spring Boot application (`~/git/ingest-watcher`) that watches the staging directory and ingests new/changed files into Qdrant.
+A lightweight Spring Boot application (`~/git/ai/ingest-watcher`) that watches the staging directory and ingests new/changed files into Qdrant.
 
 ### 5.1 Dependencies (build.gradle)
 
 ```groovy
-implementation platform('dev.langchain4j:langchain4j-bom:1.0.0')
+// dependencyManagement { imports { mavenBom 'dev.langchain4j:langchain4j-bom:1.21.0' } }
 implementation 'dev.langchain4j:langchain4j'
-implementation 'dev.langchain4j:langchain4j-embeddings-all-minilm-l6-v2'
+implementation 'com.lantz:rag-common:1.0.0'   // embedding model + splitter + Qdrant contract
 implementation 'dev.langchain4j:langchain4j-qdrant'
 implementation 'org.apache.tika:tika-core:2.9.2'
 implementation 'org.apache.tika:tika-parsers-standard-package:2.9.2'
@@ -201,7 +204,7 @@ implementation 'org.springframework.boot:spring-boot-starter-web'
 implementation 'org.springframework.boot:spring-boot-starter-actuator'
 ```
 
-> **Note:** The LangChain4j BOM overrides Spring Boot's Logback version. Force Logback to `1.5.18` via `resolutionStrategy` in `build.gradle` to avoid `AbstractMethodError` at startup.
+> **Note:** The LangChain4j BOM overrides Spring Boot's Logback version. Force Logback to `1.5.34` via `resolutionStrategy` in `build.gradle` to avoid `AbstractMethodError` at startup.
 
 ### 5.2 File Filtering
 
@@ -381,7 +384,7 @@ Typical scores for good matches against the current collection: 0.30–0.40. A s
 
 ## 7. Cron Schedule
 
-Add to `crontab -e` on Intel Mini #1:
+Add to `crontab -e` on mini3:
 
 ```cron
 # News RSS — every 4 hours
@@ -433,12 +436,12 @@ Separate collections: `docs-dev`, `docs-scifi`, `docs-news`, `docs-mac`. More co
 
 ## 9. Deployment Steps
 
-1. Set up `~/ingest/staging/` directory tree on Intel Mini #1
+1. Set up `~/ingest/staging/` directory tree on mini3
 2. Install HTTrack, wget: `sudo apt install httrack wget`
 3. Install rclone if using cloud remotes: `curl https://rclone.org/install.sh | sudo bash`
 4. Copy fetch scripts to `~/ingest/scripts/` and `chmod +x`
 5. Run initial fetches manually to validate output before scheduling
-6. Build and deploy the Ingestion Watcher: `./gradlew bootJar` → copy JAR + `run.sh` to Intel Mini #1
+6. Build and deploy the Ingestion Watcher: `./deploy.sh` (builds through `~/git/ai/cluster-build`, copies JAR + `run.sh` to mini3, restarts the `com.lantz.ingest-watcher` launchd agent)
 7. Set up crontab entries
 8. Monitor Qdrant collection size via dashboard at `http://10.0.0.254:6333/dashboard`
 9. Verify RAG responses via `rag` model: "Tell me about Spring Boot auto-configuration"
@@ -449,7 +452,7 @@ Separate collections: `docs-dev`, `docs-scifi`, `docs-news`, `docs-mac`. More co
 
 | Issue | Root Cause | Workaround |
 |---|---|---|
-| `AbstractMethodError` at startup | LangChain4j BOM downgrades Logback | Force `ch.qos.logback:*` to `1.5.18` via `resolutionStrategy` in `build.gradle` |
+| `AbstractMethodError` at startup | LangChain4j BOM downgrades Logback | Force `ch.qos.logback:*` to `1.5.34` via `resolutionStrategy` in `build.gradle` |
 | OOM on large HTML files | `BodyContentHandler(-1)` buffers entire file | Use Tika `ParsingReader` for streaming extraction |
 | OOM in SHA-256 on large files | `Files.readAllBytes()` | Stream with 64 KB buffer |
 | `RESOURCE_NAME_KEY` not found | Moved to `TikaCoreProperties` in Tika 2.x | Use `TikaCoreProperties.RESOURCE_NAME_KEY` |

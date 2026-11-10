@@ -87,4 +87,45 @@ class DocumentParserTest {
         .contains("## History")
         .contains("Surak taught the principles of IDIC.");
   }
+
+  private static String read(Path file) throws Exception {
+    StringWriter text = new StringWriter();
+    try (Reader reader = new DocumentParser().streamingReader(file)) {
+      reader.transferTo(text);
+    }
+    return text.toString();
+  }
+
+  @Test
+  void htmlAndHtmFilesGoThroughTheContentExtractorWithLineBreaksKept() throws Exception {
+    String html =
+        "<html><body><main><!-- note --><p>One<br>Two</p></main><footer>F</footer></body></html>";
+    Path page = dir.resolve("Page.HTML");
+    Path old = dir.resolve("old.htm");
+    Files.writeString(page, html);
+    Files.writeString(old, html);
+
+    assertThat(read(page)).isEqualTo("One\nTwo");
+    assertThat(read(old)).isEqualTo("One\nTwo");
+  }
+
+  @Test
+  void oversizedHtmlIsLeftToTikasStreamingParser() throws Exception {
+    Path page = dir.resolve("huge.html");
+    String para = "<p>Lorem ipsum dolor sit amet.</p>\n";
+    StringBuilder body = new StringBuilder("<html><body>");
+    long target = 16L * 1024 * 1024 + 1024;
+    while (body.length() < target) body.append(para);
+    body.append("</body></html>");
+    Files.writeString(page, body);
+
+    char[] buf = new char[64];
+    int n;
+    try (Reader reader = new DocumentParser().streamingReader(page)) {
+      // Tika is not given the jsoup treatment, so read just enough to see text arrive.
+      n = reader.read(buf);
+    }
+    assertThat(n).isPositive();
+    assertThat(new String(buf, 0, n)).contains("Lorem");
+  }
 }

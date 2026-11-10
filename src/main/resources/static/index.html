@@ -188,7 +188,7 @@
 <header>
   <h1>Ingest Watcher</h1>
   <div class="subtitle">Document ingestion pipeline &mdash; Tika parser &rarr; AllMiniLM &rarr; Qdrant</div>
-  <div class="last-checked" id="last-checked">Loading&hellip;</div>
+  <div class="last-checked"><span id="last-checked">Loading&hellip;</span><span id="up-since"></span></div>
 </header>
 
 <h2 class="section-title">Feed Sources &mdash; Last Run</h2>
@@ -297,10 +297,24 @@
     return `<span class="trigger-badge ${cls}">${trigger}</span>`;
   }
 
+  // "Up since" from the watcher's JVM start time (ISO instant in /ingest/activity), with the uptime.
+  function showUpSince(iso) {
+    const started = iso ? new Date(iso) : null;
+    if (!started || isNaN(started)) return;
+    const mins = Math.max(0, Math.floor((Date.now() - started) / 60000));
+    const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+    const up = d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+    const when = started.toLocaleString([], {
+      weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    });
+    document.getElementById('up-since').textContent = ` \u00b7 Up since ${when} (${up})`;
+  }
+
   async function pollActivity() {
     try {
       const res = await fetch('/ingest/activity');
       const data = await res.json();
+      showUpSince(data.watcherStarted);
       const banner = document.getElementById('activity-banner');
       const active = data.active;
 

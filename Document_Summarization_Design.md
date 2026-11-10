@@ -2,6 +2,9 @@
 
 **ingest-watcher — Per-Document Summaries for RAG Retrieval (July 2026)**
 
+> **Status:** proposal, not implemented. Cluster hosts and models are in
+> `~/git/ai/cluster-build/config/cluster.properties`.
+
 ---
 
 ## 1. Overview
@@ -17,8 +20,8 @@ ingested file, embedded and upserted as an additional Qdrant point alongside its
 existing segment points. It's purely additive — the current segment path is untouched.
 
 **Motivating idea:** batch summarization is a background, latency-insensitive workload.
-It should run in isolation from the router's live-serving fleet (M1 Ultra, M2 Max,
-M4 Mini — see `backends.properties` in Ai-router), not compete with it. Since
+It should run in isolation from the router's live-serving fleet (the M1 Ultras and the M2 Max —
+see `backends.properties` in Ai-router), not compete with it. Since
 `ingest-watcher` already runs unattended on mini3 (10.0.1.248), that box is
 the natural home for this too — no timeout pressure, no shared GPU contention.
 
@@ -55,7 +58,7 @@ the natural home for this too — no timeout pressure, no shared GPU contention.
 Ollama on `.248` is **not** registered in Ai-router's `backends.properties` — it is
 local-only to `ingest-watcher` and never serves live chat traffic. This is the whole
 point: a big HTTrack mirror or wiki dump generating hundreds of summarization calls
-should never contend with the M1 Ultra / M2 Max / M4 Mini boxes serving real requests.
+should never contend with the M1 Ultra / M2 Max boxes serving real requests.
 
 ---
 
@@ -103,7 +106,7 @@ curl http://localhost:11434/api/generate -d '{
 
 If the hardware can't hold a reasonable summarization latency (unattended batch job,
 so "reasonable" is generous — minutes, not seconds, are fine), fall back to routing
-the call through Ai-router to the M4 Mini's `fast` role instead. Same LAN, same code
+the call through Ai-router to its `fast` role (on defiant) instead. Same LAN, same code
 path, just a different `summarize.ollama.url` — see §6.
 
 ---

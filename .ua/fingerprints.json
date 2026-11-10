@@ -1,87 +1,67 @@
 {
   "version": "1.0.0",
-  "gitCommitHash": "5d6205b6354b2cf3b630399cf727daf18dafdbcb",
-  "generatedAt": "2026-10-28T16:42:44.357Z",
+  "gitCommitHash": "aa305747f6fed6d82df1473f7c25d2d03404fc73",
+  "generatedAt": "2026-11-09T21:04:02.473Z",
   "files": {
     "CLAUDE.md": {
       "filePath": "CLAUDE.md",
-      "contentHash": "a1120f11f3b74f8faac694df934c7b40352792cbbd06b08b673ba66574c0c3c4",
+      "contentHash": "31d808b7a716be99d8c2e8c343bbfba14de07b5caf80b7b84e3300ca307cac6f",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 300,
+      "totalLines": 327,
       "hasStructuralAnalysis": true
     },
     "Document_Ingestion_Pipeline_Design.md": {
       "filePath": "Document_Ingestion_Pipeline_Design.md",
-      "contentHash": "61278ed76da546801358baed56ece99f864f09dee38832138d42fae495855af8",
+      "contentHash": "4083a5143be0aebbc9cfc2c625fcf1bead8e2174cdf06c9f51d5ed9f10496294",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 473,
+      "totalLines": 476,
       "hasStructuralAnalysis": true
     },
     "Document_Summarization_Design.md": {
       "filePath": "Document_Summarization_Design.md",
-      "contentHash": "e81ec4437c1e5c9224cd266a75d31c5edca3cb24e4d135ad538829e3cfedf858",
+      "contentHash": "d79f90313e34e1c5787595738b117a8b16b46f0fbdd225358e9ba3673253f9ba",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 236,
+      "totalLines": 239,
       "hasStructuralAnalysis": true
     },
     "README.md": {
       "filePath": "README.md",
-      "contentHash": "457dac9861adb781063e5c3106c18fe48027524830ee42935fbb9ff218ec639e",
+      "contentHash": "b117f399378a8a4ab1ece9dee3e97b46a7d2baa5c7931e83e868d84e5543bacf",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 87,
+      "totalLines": 112,
       "hasStructuralAnalysis": true
     },
     "build.gradle": {
       "filePath": "build.gradle",
-      "contentHash": "4c4eadfb86bd8ce970bdcd5ef8d5e64360a1627de37d4ccdacba731c531c8039",
+      "contentHash": "4606d4a10d5e72aac81c1ca1f7b57a7bb82ea3c43b51fcd8d7f2c20f7af22ad3",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 86,
+      "totalLines": 54,
       "hasStructuralAnalysis": false
     },
     "deploy.sh": {
       "filePath": "deploy.sh",
-      "contentHash": "6d6302e0ade0a38d8ee1ff1251afca8b964e0f30f491f99f033f1932992a473f",
+      "contentHash": "3e3d8d7780c0e8e08b318fcf4cbe86fe3a40e8bf40097815d8cbdb1468163aa6",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 15,
+      "totalLines": 26,
       "hasStructuralAnalysis": true
-    },
-    "gradle/wrapper/gradle-wrapper.jar": {
-      "filePath": "gradle/wrapper/gradle-wrapper.jar",
-      "contentHash": "23397ebec7143ce2ef8966e5fd817afc0f7e465d4ff9c9686608d2f72e19427c",
-      "functions": [],
-      "classes": [],
-      "imports": [],
-      "exports": [],
-      "totalLines": 163,
-      "hasStructuralAnalysis": false
-    },
-    "gradle/wrapper/gradle-wrapper.properties": {
-      "filePath": "gradle/wrapper/gradle-wrapper.properties",
-      "contentHash": "9efd7948359a68d9c80aa8d5df1717af1415c440b59d493040d3cfbd13885383",
-      "functions": [],
-      "classes": [],
-      "imports": [],
-      "exports": [],
-      "totalLines": 8,
-      "hasStructuralAnalysis": false
     },
     "gradlew": {
       "filePath": "gradlew",
@@ -103,15 +83,15 @@
       "totalLines": 94,
       "hasStructuralAnalysis": false
     },
-    "pmd-ruleset.xml": {
-      "filePath": "pmd-ruleset.xml",
-      "contentHash": "2e059a9bc3491115e3f4414d29c9e585bb754d1df176634944aa370f46ab9498",
+    "restart.sh": {
+      "filePath": "restart.sh",
+      "contentHash": "1d9a7dd1e7d45a10a196c9ea491fd6f6381a15f0b3cf72207bc4106b1cbbfbf8",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 94,
-      "hasStructuralAnalysis": false
+      "totalLines": 17,
+      "hasStructuralAnalysis": true
     },
     "scripts/com.lantz.ingest-watcher.plist": {
       "filePath": "scripts/com.lantz.ingest-watcher.plist",
@@ -125,7 +105,7 @@
     },
     "scripts/crontab.txt": {
       "filePath": "scripts/crontab.txt",
-      "contentHash": "6fb3e680ae1e00d0ba8111d828cec316bd112ecd5f1659d41303f32e37c7746e",
+      "contentHash": "6423cd181dfbaeec02f46094ccfd7a2f5ad6f180c272d8316d6fbba154830196",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -265,7 +245,7 @@
     },
     "scripts/feeds/infoq-ai.sh": {
       "filePath": "scripts/feeds/infoq-ai.sh",
-      "contentHash": "40e6336593cae64ffb15d823eb220354ff5968ceaee2cbf151eb4c18712018b8",
+      "contentHash": "2b9de1db0df1c18ea3c4b7d427bdd8ae839965b0111173d461367c35c056fd1f",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -325,7 +305,7 @@
     },
     "scripts/feeds/ollama-blog.sh": {
       "filePath": "scripts/feeds/ollama-blog.sh",
-      "contentHash": "d73fd903cc6e715ee599befee89530718f8913e460a7ff0c76d98ae30b11cf07",
+      "contentHash": "da4e91f654384bc3eabc0c459fd77d109530c3412584d8cb7aca63050c5e6ac8",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -375,7 +355,7 @@
     },
     "scripts/feeds/theverge-ai.sh": {
       "filePath": "scripts/feeds/theverge-ai.sh",
-      "contentHash": "e6e79ceb5a3d2ae19e883e24ef4a64c3dbd2487c442a044766aabff3a78fc9b0",
+      "contentHash": "c9b3981b56b1c1883154f5a74afff4978ff3f9531a8c72a9054791653eef5f75",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -452,12 +432,12 @@
     },
     "scripts/run.sh": {
       "filePath": "scripts/run.sh",
-      "contentHash": "6a61a24e4c2514ed2d299475068ee8d3c459e04308f83898f3a5b2710e3faac7",
+      "contentHash": "e05850cdec9847ba9b64059d68f960da6219d81c3f978481dd0940760a0434f6",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 5,
+      "totalLines": 7,
       "hasStructuralAnalysis": true
     },
     "scripts/wikidump/convert_dump.py": {
@@ -765,12 +745,12 @@
     },
     "settings.gradle": {
       "filePath": "settings.gradle",
-      "contentHash": "a410da521461eb83cd3b85f71b9bd16038697ff81c4a769292d921f8bde3ea3b",
+      "contentHash": "1db2b7907c6348e5e50dd18afe2358ef276972c7a07ba486192dc5390916c055",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 2,
+      "totalLines": 6,
       "hasStructuralAnalysis": false
     },
     "src/main/java/com/lantz/ingest/IngestWatcherApplication.java": {
@@ -1191,7 +1171,7 @@
     },
     "src/main/java/com/lantz/ingest/service/FetchService.java": {
       "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
-      "contentHash": "7469387697f23c4b60f5cda761452ebb94c7a2d2dd6c95368dc55f1bed376ab4",
+      "contentHash": "27aa45332b3b35297aa01dee7888b08d1d9d789f68a37efbe06fc01ede95aa68",
       "functions": [
         {
           "name": "singleThreadLane",
@@ -1250,6 +1230,15 @@
           "lineCount": 66
         },
         {
+          "name": "startProcess",
+          "params": [
+            "pb"
+          ],
+          "returnType": "Process",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
           "name": "killTree",
           "params": [
             "process"
@@ -1279,6 +1268,7 @@
             "availableSources",
             "fetchAsync",
             "fetch",
+            "startProcess",
             "killTree",
             "ingestFetched"
           ],
@@ -1296,7 +1286,7 @@
             "inFlight"
           ],
           "exported": true,
-          "lineCount": 215
+          "lineCount": 223
         }
       ],
       "imports": [
@@ -1440,12 +1430,12 @@
         "fetchAsync",
         "FetchService"
       ],
-      "totalLines": 256,
+      "totalLines": 264,
       "hasStructuralAnalysis": true
     },
     "src/main/java/com/lantz/ingest/service/IngestionService.java": {
       "filePath": "src/main/java/com/lantz/ingest/service/IngestionService.java",
-      "contentHash": "f17dc0c1df6b6f1e95f31d612cb9686d72eccd75427d45ebc6b4b93f9092d05c",
+      "contentHash": "7c51963c63843460a0be383f912aedfb5469dd1b8e0d6cddbeb66bb0be1dda14",
       "functions": [
         {
           "name": "IngestionService",
@@ -1503,11 +1493,12 @@
           "name": "chunkId",
           "params": [
             "path",
+            "version",
             "index"
           ],
           "returnType": "String",
           "exported": false,
-          "lineCount": 3
+          "lineCount": 5
         },
         {
           "name": "sha256",
@@ -1552,7 +1543,7 @@
           ],
           "returnType": "void",
           "exported": false,
-          "lineCount": 111
+          "lineCount": 118
         }
       ],
       "classes": [
@@ -1592,7 +1583,7 @@
             "fileLocks"
           ],
           "exported": true,
-          "lineCount": 280
+          "lineCount": 294
         }
       ],
       "imports": [
@@ -1621,6 +1612,18 @@
           ]
         },
         {
+          "source": "com.lantz.rag.RagContract",
+          "specifiers": [
+            "RagContract"
+          ]
+        },
+        {
+          "source": "com.lantz.rag.RagModels",
+          "specifiers": [
+            "RagModels"
+          ]
+        },
+        {
           "source": "dev.langchain4j.data.document.Document",
           "specifiers": [
             "Document"
@@ -1639,12 +1642,6 @@
           ]
         },
         {
-          "source": "dev.langchain4j.data.document.splitter.DocumentSplitters",
-          "specifiers": [
-            "DocumentSplitters"
-          ]
-        },
-        {
           "source": "dev.langchain4j.data.embedding.Embedding",
           "specifiers": [
             "Embedding"
@@ -1660,12 +1657,6 @@
           "source": "dev.langchain4j.model.embedding.EmbeddingModel",
           "specifiers": [
             "EmbeddingModel"
-          ]
-        },
-        {
-          "source": "dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel",
-          "specifiers": [
-            "AllMiniLmL6V2EmbeddingModel"
           ]
         },
         {
@@ -1814,7 +1805,7 @@
         "ingest",
         "IngestionService"
       ],
-      "totalLines": 332,
+      "totalLines": 346,
       "hasStructuralAnalysis": true
     },
     "src/main/java/com/lantz/ingest/status/IngestActivityTracker.java": {
@@ -1993,7 +1984,7 @@
     },
     "src/main/java/com/lantz/ingest/status/IngestStatusController.java": {
       "filePath": "src/main/java/com/lantz/ingest/status/IngestStatusController.java",
-      "contentHash": "d9e9fe77c9e7f6530f23ca595ff560809fe9cd2b72416ee0fc5b9f51254dff76",
+      "contentHash": "564b3e35578013974b1310e891350976f3241b6e2466bdd4f42b07e9fc189b96",
       "functions": [
         {
           "name": "IngestStatusController",
@@ -2018,7 +2009,7 @@
           "params": [],
           "returnType": "Map<String, Object>",
           "exported": true,
-          "lineCount": 59
+          "lineCount": 60
         },
         {
           "name": "fetchScripts",
@@ -2043,7 +2034,7 @@
           ],
           "returnType": "ResponseEntity<Map<String, Object>>",
           "exported": true,
-          "lineCount": 10
+          "lineCount": 12
         }
       ],
       "classes": [
@@ -2061,10 +2052,11 @@
             "statusDir",
             "watcher",
             "activityTracker",
-            "fetchService"
+            "fetchService",
+            "startedAt"
           ],
           "exported": true,
-          "lineCount": 176
+          "lineCount": 182
         }
       ],
       "imports": [
@@ -2087,6 +2079,12 @@
           ]
         },
         {
+          "source": "java.lang.management.ManagementFactory",
+          "specifiers": [
+            "ManagementFactory"
+          ]
+        },
+        {
           "source": "java.nio.file.Files",
           "specifiers": [
             "Files"
@@ -2096,6 +2094,12 @@
           "source": "java.nio.file.Path",
           "specifiers": [
             "Path"
+          ]
+        },
+        {
+          "source": "java.time.Instant",
+          "specifiers": [
+            "Instant"
           ]
         },
         {
@@ -2180,7 +2184,7 @@
         "run",
         "IngestStatusController"
       ],
-      "totalLines": 201,
+      "totalLines": 209,
       "hasStructuralAnalysis": true
     },
     "src/main/java/com/lantz/ingest/status/IngestStatusService.java": {
@@ -2318,7 +2322,7 @@
     },
     "src/main/java/com/lantz/ingest/store/ChunkStore.java": {
       "filePath": "src/main/java/com/lantz/ingest/store/ChunkStore.java",
-      "contentHash": "b4f30ebf1b5bd65fe57fd74c8b5309377ed1c2b248fafd7ad120a24aeab89556",
+      "contentHash": "9619589fd50242009a6434b8baafd27eadb8d28a193062bfc42f8fc17652d899",
       "functions": [
         {
           "name": "ChunkStore",
@@ -2329,7 +2333,17 @@
             "apiKey"
           ],
           "exported": true,
-          "lineCount": 13
+          "lineCount": 14
+        },
+        {
+          "name": "ChunkStore",
+          "params": [
+            "client",
+            "store",
+            "collection"
+          ],
+          "exported": true,
+          "lineCount": 5
         },
         {
           "name": "ensureCollection",
@@ -2338,7 +2352,7 @@
           ],
           "returnType": "void",
           "exported": true,
-          "lineCount": 33
+          "lineCount": 42
         },
         {
           "name": "upsert",
@@ -2361,6 +2375,34 @@
           "lineCount": 5
         },
         {
+          "name": "deleteByPathExcept",
+          "params": [
+            "path",
+            "keepIds"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "deleteIds",
+          "params": [
+            "ids"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "pointIds",
+          "params": [
+            "ids"
+          ],
+          "returnType": "List<PointId>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
           "name": "existingTextHashes",
           "params": [
             "hashes",
@@ -2376,26 +2418,39 @@
           "name": "ChunkStore",
           "methods": [
             "ChunkStore",
+            "ChunkStore",
             "ensureCollection",
             "upsert",
             "deleteByPath",
+            "deleteByPathExcept",
+            "deleteIds",
+            "pointIds",
             "existingTextHashes"
           ],
           "properties": [
             "log",
-            "PATH",
-            "TEXT_HASH",
-            "SOURCE",
             "SCROLL_PAGE",
             "client",
             "store",
             "collection"
           ],
           "exported": true,
-          "lineCount": 143
+          "lineCount": 184
         }
       ],
       "imports": [
+        {
+          "source": "com.lantz.rag.RagContract.PATH",
+          "specifiers": [
+            "PATH"
+          ]
+        },
+        {
+          "source": "com.lantz.rag.RagContract.TEXT_HASH",
+          "specifiers": [
+            "TEXT_HASH"
+          ]
+        },
         {
           "source": "io.qdrant.client.ConditionFactory.matchKeyword",
           "specifiers": [
@@ -2406,6 +2461,18 @@
           "source": "io.qdrant.client.ConditionFactory.matchKeywords",
           "specifiers": [
             "matchKeywords"
+          ]
+        },
+        {
+          "source": "com.lantz.rag.CollectionCheck",
+          "specifiers": [
+            "CollectionCheck"
+          ]
+        },
+        {
+          "source": "com.lantz.rag.RagContract",
+          "specifiers": [
+            "RagContract"
           ]
         },
         {
@@ -2424,6 +2491,18 @@
           "source": "dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore",
           "specifiers": [
             "QdrantEmbeddingStore"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.ConditionFactory",
+          "specifiers": [
+            "ConditionFactory"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.PointIdFactory",
+          "specifiers": [
+            "PointIdFactory"
           ]
         },
         {
@@ -2448,12 +2527,6 @@
           "source": "io.qdrant.client.grpc.Collections.CreateCollection",
           "specifiers": [
             "CreateCollection"
-          ]
-        },
-        {
-          "source": "io.qdrant.client.grpc.Collections.Distance",
-          "specifiers": [
-            "Distance"
           ]
         },
         {
@@ -2505,6 +2578,12 @@
           ]
         },
         {
+          "source": "io.qdrant.client.grpc.Common.PointId",
+          "specifiers": [
+            "PointId"
+          ]
+        },
+        {
           "source": "io.qdrant.client.grpc.Points.RetrievedPoint",
           "specifiers": [
             "RetrievedPoint"
@@ -2547,6 +2626,12 @@
           ]
         },
         {
+          "source": "java.util.UUID",
+          "specifiers": [
+            "UUID"
+          ]
+        },
+        {
           "source": "org.slf4j.Logger",
           "specifiers": [
             "Logger"
@@ -2556,6 +2641,12 @@
           "source": "org.slf4j.LoggerFactory",
           "specifiers": [
             "LoggerFactory"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Autowired",
+          "specifiers": [
+            "Autowired"
           ]
         },
         {
@@ -2572,22 +2663,21 @@
         }
       ],
       "exports": [
-        "PATH",
-        "TEXT_HASH",
-        "SOURCE",
         "ChunkStore",
         "ensureCollection",
         "upsert",
         "deleteByPath",
+        "deleteByPathExcept",
+        "deleteIds",
         "existingTextHashes",
         "ChunkStore"
       ],
-      "totalLines": 186,
+      "totalLines": 236,
       "hasStructuralAnalysis": true
     },
     "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java": {
       "filePath": "src/main/java/com/lantz/ingest/watcher/StagingDirectoryWatcher.java",
-      "contentHash": "849a2c85a46d71e75815cbcb9a06d34431615c4993ec1109a66ce5a135aee0d1",
+      "contentHash": "30eee86e7bda7570e08c6d0fbe53c76232cf90c658f09c80e20e06b476b69ddf",
       "functions": [
         {
           "name": "StagingDirectoryWatcher",
@@ -2596,17 +2686,34 @@
             "statusService",
             "stagingDir",
             "excludedDirs",
+            "unwatchedDirs",
             "sweepIntervalMinutes"
           ],
           "exported": true,
-          "lineCount": 14
+          "lineCount": 17
         },
         {
           "name": "start",
           "params": [],
           "returnType": "void",
           "exported": true,
-          "lineCount": 60
+          "lineCount": 59
+        },
+        {
+          "name": "registerWatches",
+          "params": [
+            "watcher"
+          ],
+          "returnType": "int",
+          "exported": false,
+          "lineCount": 42
+        },
+        {
+          "name": "startupComplete",
+          "params": [],
+          "returnType": "CompletableFuture<Integer>",
+          "exported": false,
+          "lineCount": 3
         },
         {
           "name": "stop",
@@ -2652,6 +2759,15 @@
           "lineCount": 10
         },
         {
+          "name": "isUnwatchedDirectory",
+          "params": [
+            "dir"
+          ],
+          "returnType": "boolean",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
           "name": "isIngestible",
           "params": [
             "path"
@@ -2677,6 +2793,15 @@
           ],
           "returnType": "int",
           "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "sourceDir",
+          "params": [
+            "source"
+          ],
+          "returnType": "Path",
+          "exported": false,
           "lineCount": 8
         },
         {
@@ -2763,14 +2888,18 @@
           "methods": [
             "StagingDirectoryWatcher",
             "start",
+            "registerWatches",
+            "startupComplete",
             "stop",
             "startPollLoop",
             "isStructuralPage",
             "isHttrackVariant",
             "isSkippedDirectory",
+            "isUnwatchedDirectory",
             "isIngestible",
             "runSource",
             "ingestRecentlyModified",
+            "sourceDir",
             "sweep",
             "sweepSafely",
             "ensurePollLoopAlive",
@@ -2788,12 +2917,14 @@
             "statusService",
             "configuredStagingDir",
             "excludedDirs",
+            "unwatchedDirs",
             "sweepIntervalMinutes",
             "stagingDir",
             "watchService",
             "pollThread",
             "sweepWatermark",
             "sweeper",
+            "startupComplete",
             "SKIP_EXTENSIONS",
             "SKIP_DIRS",
             "SKIP_FILENAMES",
@@ -2801,7 +2932,7 @@
             "HTTRACK_VARIANT"
           ],
           "exported": true,
-          "lineCount": 432
+          "lineCount": 532
         }
       ],
       "imports": [
@@ -2932,6 +3063,12 @@
           ]
         },
         {
+          "source": "java.util.concurrent.CompletableFuture",
+          "specifiers": [
+            "CompletableFuture"
+          ]
+        },
+        {
           "source": "java.util.concurrent.Executors",
           "specifiers": [
             "Executors"
@@ -2953,12 +3090,6 @@
           "source": "java.util.concurrent.atomic.AtomicInteger",
           "specifiers": [
             "AtomicInteger"
-          ]
-        },
-        {
-          "source": "java.util.stream.Stream",
-          "specifiers": [
-            "Stream"
           ]
         },
         {
@@ -2994,32 +3125,103 @@
         "ingestRecentlyModified",
         "StagingDirectoryWatcher"
       ],
-      "totalLines": 480,
+      "totalLines": 580,
       "hasStructuralAnalysis": true
     },
     "src/main/resources/application.properties": {
       "filePath": "src/main/resources/application.properties",
-      "contentHash": "8d98ef6b7d8cb88b4474e90becf432d9dd09489eefe56f42e006ba71b203b7ef",
+      "contentHash": "05f66db97e27dc8efd501ec2f7189e6895ad1e758b4ac4c45f6a4da8502f16c4",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 31,
+      "totalLines": 38,
       "hasStructuralAnalysis": false
     },
     "src/main/resources/static/index.html": {
       "filePath": "src/main/resources/static/index.html",
-      "contentHash": "642d17ee25af26fec14051198dbb74593b88a2d68887ce74b15d53eb6db93be1",
+      "contentHash": "d76b1041d6d3eebbc4dc513af4c0ccc59e2a407588fdc33f7e6dce0df294293a",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 461,
+      "totalLines": 485,
       "hasStructuralAnalysis": false
+    },
+    "src/test/java/com/lantz/ingest/BeanConstructorsTest.java": {
+      "filePath": "src/test/java/com/lantz/ingest/BeanConstructorsTest.java",
+      "contentHash": "9021963e2c2c6f22ba69eb8b78e7f47b4a28fbf0ff5c3b423082e1bc1b968a6f",
+      "functions": [
+        {
+          "name": "everyComponentWithSeveralConstructorsMarksOneAutowired",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 16
+        }
+      ],
+      "classes": [
+        {
+          "name": "BeanConstructorsTest",
+          "methods": [
+            "everyComponentWithSeveralConstructorsMarksOneAutowired"
+          ],
+          "properties": [],
+          "exported": false,
+          "lineCount": 19
+        }
+      ],
+      "imports": [
+        {
+          "source": "org.assertj.core.api.Assertions.assertThat",
+          "specifiers": [
+            "assertThat"
+          ]
+        },
+        {
+          "source": "java.lang.reflect.Constructor",
+          "specifiers": [
+            "Constructor"
+          ]
+        },
+        {
+          "source": "java.util.Arrays",
+          "specifiers": [
+            "Arrays"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.Test",
+          "specifiers": [
+            "Test"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.annotation.Autowired",
+          "specifiers": [
+            "Autowired"
+          ]
+        },
+        {
+          "source": "org.springframework.beans.factory.config.BeanDefinition",
+          "specifiers": [
+            "BeanDefinition"
+          ]
+        },
+        {
+          "source": "org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider",
+          "specifiers": [
+            "ClassPathScanningCandidateComponentProvider"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 36,
+      "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/hash/ChangeDetectorTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/hash/ChangeDetectorTest.java",
-      "contentHash": "0f0af48e3cb368a410c252ccb22e713547358d5b38e76bdf9ce4a0cf336c26dc",
+      "contentHash": "f97c64bcd0a82f7c619a967d6197e7b00fe1bb1119465d9be5f308b430a11246",
       "functions": [
         {
           "name": "checkHasNoSideEffectsSoAnUncommittedFileStaysChanged",
@@ -3062,6 +3264,20 @@
           "returnType": "void",
           "exported": false,
           "lineCount": 13
+        },
+        {
+          "name": "failedCommitLeavesTheFileChangedAndSurvivesFailedCleanup",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 15
+        },
+        {
+          "name": "failedCommitRemovesItsTempFile",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 12
         }
       ],
       "classes": [
@@ -3073,14 +3289,16 @@
             "commitRecordsTheHashThatWasCheckedNotWhateverIsOnDiskNow",
             "commitLeavesNoTempFileAndIgnoresNullHash",
             "unreadableFileIsTreatedAsChangedWithNoHashToCommit",
-            "switchingCollectionsMakesCommittedFilesLookChangedAgain"
+            "switchingCollectionsMakesCommittedFilesLookChangedAgain",
+            "failedCommitLeavesTheFileChangedAndSurvivesFailedCleanup",
+            "failedCommitRemovesItsTempFile"
           ],
           "properties": [
             "detector",
             "dir"
           ],
           "exported": false,
-          "lineCount": 80
+          "lineCount": 109
         }
       ],
       "imports": [
@@ -3128,12 +3346,12 @@
         }
       ],
       "exports": [],
-      "totalLines": 92,
+      "totalLines": 121,
       "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/parser/DocumentParserTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/parser/DocumentParserTest.java",
-      "contentHash": "7845c7f61d0d8d060fb0c37bd79796245c7a8907d235f37a99eb89cbf58e1685",
+      "contentHash": "b34580e125c8a385bee724bd5117ee7660645e5afbb5802fb366fc2fa70b1928",
       "functions": [
         {
           "name": "wikiPageKeepsTheArticleBodyAndDropsSiteChrome",
@@ -3155,6 +3373,29 @@
           "returnType": "void",
           "exported": false,
           "lineCount": 31
+        },
+        {
+          "name": "read",
+          "params": [
+            "file"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "htmlAndHtmFilesGoThroughTheContentExtractorWithLineBreaksKept",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 12
+        },
+        {
+          "name": "oversizedHtmlIsLeftToTikasStreamingParser",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 19
         }
       ],
       "classes": [
@@ -3163,13 +3404,16 @@
           "methods": [
             "wikiPageKeepsTheArticleBodyAndDropsSiteChrome",
             "pageWithoutAContentContainerFallsBackToTheBodyMinusNavigation",
-            "wikiDumpMarkdownArticleIsReadAsPlainText"
+            "wikiDumpMarkdownArticleIsReadAsPlainText",
+            "read",
+            "htmlAndHtmFilesGoThroughTheContentExtractorWithLineBreaksKept",
+            "oversizedHtmlIsLeftToTikasStreamingParser"
           ],
           "properties": [
             "dir"
           ],
           "exported": false,
-          "lineCount": 78
+          "lineCount": 119
         }
       ],
       "imports": [
@@ -3223,12 +3467,12 @@
         }
       ],
       "exports": [],
-      "totalLines": 91,
+      "totalLines": 132,
       "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/service/FetchServiceTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/service/FetchServiceTest.java",
-      "contentHash": "8c9bd52c0255af065b66b00f81a6824efbf6582da7d12fbf2383d266c2ba0871",
+      "contentHash": "980bbee1d1221888d3219e77223c453504e577bcabbeef532c6196347505e966",
       "functions": [
         {
           "name": "setUp",
@@ -3314,6 +3558,41 @@
           "returnType": "void",
           "exported": false,
           "lineCount": 7
+        },
+        {
+          "name": "availableSourcesListsScriptsSorted",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "availableSourcesIsEmptyWhenTheScriptDirIsMissingOrUnreadable",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 17
+        },
+        {
+          "name": "blankLongRunningEntriesAreIgnoredAndZeroTimeoutsDisableTheWatchdog",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "scriptThatCannotBeStartedIsRecordedAsAnError",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "rejectedSubmissionReleasesTheSourceAndPropagates",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 12
         }
       ],
       "classes": [
@@ -3330,7 +3609,12 @@
             "hungFetchIsKilledAtTheTimeoutAndDoesNotWedgeTheLane",
             "longRunningSourceDoesNotBlockQuickFeeds",
             "postFetchIngestFailureDoesNotBreakBookkeepingOrTheLane",
-            "unknownScriptIsHandledQuietly"
+            "unknownScriptIsHandledQuietly",
+            "availableSourcesListsScriptsSorted",
+            "availableSourcesIsEmptyWhenTheScriptDirIsMissingOrUnreadable",
+            "blankLongRunningEntriesAreIgnoredAndZeroTimeoutsDisableTheWatchdog",
+            "scriptThatCannotBeStartedIsRecordedAsAnError",
+            "rejectedSubmissionReleasesTheSourceAndPropagates"
           ],
           "properties": [
             "scripts",
@@ -3339,7 +3623,7 @@
             "service"
           ],
           "exported": false,
-          "lineCount": 115
+          "lineCount": 189
         }
       ],
       "imports": [
@@ -3453,12 +3737,12 @@
         }
       ],
       "exports": [],
-      "totalLines": 138,
+      "totalLines": 212,
       "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/service/IngestionServiceTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/service/IngestionServiceTest.java",
-      "contentHash": "d1cf243b104909439be629cf3748194941edc2235bbf1288560928ad2148b11d",
+      "contentHash": "156188dcddd6fef6bcc339a8fa6b78ccf454bc70a64a542a381416ea1fda3cd2",
       "functions": [
         {
           "name": "setUp",
@@ -3511,14 +3795,23 @@
           "params": [],
           "returnType": "void",
           "exported": false,
-          "lineCount": 10
+          "lineCount": 13
         },
         {
-          "name": "changedFileReplacesItsPreviousChunksUnderStableIds",
+          "name": "hashOf",
+          "params": [
+            "file"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "changedFileIsWrittenUnderNewIdsAndThenItsPreviousVersionIsDeleted",
           "params": [],
           "returnType": "void",
           "exported": false,
-          "lineCount": 33
+          "lineCount": 41
         },
         {
           "name": "chunksAlreadyStoredForAnotherDocumentAreNotWrittenAgain",
@@ -3532,7 +3825,123 @@
           "params": [],
           "returnType": "void",
           "exported": false,
+          "lineCount": 15
+        },
+        {
+          "name": "piecewise",
+          "params": [],
+          "returnType": "java.io.Reader",
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "threeDistinctPieces",
+          "params": [],
+          "returnType": "String[]",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "failureMidIngestDeletesExactlyTheIdsWrittenSoFarAndKeepsThePreviousVersion",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 26
+        },
+        {
+          "name": "successfulIngestDeletesThePreviousVersionKeepingEveryWrittenId",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 20
+        },
+        {
+          "name": "serviceWith",
+          "params": [
+            "parser",
+            "detector",
+            "root"
+          ],
+          "returnType": "IngestionService",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "productionConstructorUsesTheSharedEmbeddingModelAndPreparesTheCollection",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "singleArgumentIngestIsAWatcherIngest",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "mockModel",
+          "params": [],
+          "returnType": "EmbeddingModel",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "filesReachedThroughASymlinkedRootAreKeyedRelativeToTheRealRoot",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "filesAtTheRootOrOutsideItBelongToTheRootSource",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 24
+        },
+        {
+          "name": "missingStagingRootFallsBackToTheAbsolutePath",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "repeatedChunksWithinOneFileAreStoredOnce",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "unhashableFileIsStillIngestedWithABlankDocHashAndNotCommitted",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "documentWithNoTextIsCountedAsAnErrorAndNotCommitted",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 15
+        },
+        {
+          "name": "parserThatYieldsNoReaderIsAnError",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
           "lineCount": 12
+        },
+        {
+          "name": "failedCleanupAfterAFailedIngestIsOnlyLogged",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
         }
       ],
       "classes": [
@@ -3546,9 +3955,26 @@
             "failedIngestIsNotRecordedAsDoneAndIsRetried",
             "successfulIngestIsRecordedAndUnchangedContentIsSkipped",
             "shortFilesAreRememberedAsSkippedAndNeverReachTheStore",
-            "changedFileReplacesItsPreviousChunksUnderStableIds",
+            "hashOf",
+            "changedFileIsWrittenUnderNewIdsAndThenItsPreviousVersionIsDeleted",
             "chunksAlreadyStoredForAnotherDocumentAreNotWrittenAgain",
-            "failedIngestRemovesThePartiallyWrittenDocument"
+            "failedIngestRemovesThePartiallyWrittenDocument",
+            "piecewise",
+            "threeDistinctPieces",
+            "failureMidIngestDeletesExactlyTheIdsWrittenSoFarAndKeepsThePreviousVersion",
+            "successfulIngestDeletesThePreviousVersionKeepingEveryWrittenId",
+            "serviceWith",
+            "productionConstructorUsesTheSharedEmbeddingModelAndPreparesTheCollection",
+            "singleArgumentIngestIsAWatcherIngest",
+            "mockModel",
+            "filesReachedThroughASymlinkedRootAreKeyedRelativeToTheRealRoot",
+            "filesAtTheRootOrOutsideItBelongToTheRootSource",
+            "missingStagingRootFallsBackToTheAbsolutePath",
+            "repeatedChunksWithinOneFileAreStoredOnce",
+            "unhashableFileIsStillIngestedWithABlankDocHashAndNotCommitted",
+            "documentWithNoTextIsCountedAsAnErrorAndNotCommitted",
+            "parserThatYieldsNoReaderIsAnError",
+            "failedCleanupAfterAFailedIngestIsOnlyLogged"
           ],
           "properties": [
             "dir",
@@ -3558,7 +3984,7 @@
             "source"
           ],
           "exported": false,
-          "lineCount": 183
+          "lineCount": 461
         }
       ],
       "imports": [
@@ -3578,6 +4004,12 @@
           "source": "org.mockito.ArgumentMatchers.anyCollection",
           "specifiers": [
             "anyCollection"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.anyInt",
+          "specifiers": [
+            "anyInt"
           ]
         },
         {
@@ -3605,9 +4037,21 @@
           ]
         },
         {
+          "source": "org.mockito.Mockito.inOrder",
+          "specifiers": [
+            "inOrder"
+          ]
+        },
+        {
           "source": "org.mockito.Mockito.mock",
           "specifiers": [
             "mock"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.never",
+          "specifiers": [
+            "never"
           ]
         },
         {
@@ -3762,12 +4206,12 @@
         }
       ],
       "exports": [],
-      "totalLines": 221,
+      "totalLines": 502,
       "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/status/IngestActivityTrackerTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/status/IngestActivityTrackerTest.java",
-      "contentHash": "9a65b081c14333b9dde09e9ae46df1985f677680be2bcf5b9b24f690f88736ca",
+      "contentHash": "fb24bb7776587f02412251470cefc69be656f7039b3890c276ce2a6f77aafc1c",
       "functions": [
         {
           "name": "finishingOneIngestDoesNotClearAnotherThatIsStillRunning",
@@ -3796,6 +4240,13 @@
           "returnType": "void",
           "exported": false,
           "lineCount": 6
+        },
+        {
+          "name": "logsAreCappedNewestFirstAndSkippedIngestsAreNotLogged",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 15
         }
       ],
       "classes": [
@@ -3805,13 +4256,14 @@
             "finishingOneIngestDoesNotClearAnotherThatIsStillRunning",
             "reportsTheMostRecentlyStartedIngest",
             "bothFetchLanesCanBeActiveAndFinishIndependently",
-            "skippedIngestsAreNotLogged"
+            "skippedIngestsAreNotLogged",
+            "logsAreCappedNewestFirstAndSkippedIngestsAreNotLogged"
           ],
           "properties": [
             "tracker"
           ],
           "exported": false,
-          "lineCount": 48
+          "lineCount": 64
         }
       ],
       "imports": [
@@ -3829,12 +4281,1348 @@
         }
       ],
       "exports": [],
-      "totalLines": 55,
+      "totalLines": 71,
+      "hasStructuralAnalysis": true
+    },
+    "src/test/java/com/lantz/ingest/status/IngestStatusControllerTest.java": {
+      "filePath": "src/test/java/com/lantz/ingest/status/IngestStatusControllerTest.java",
+      "contentHash": "a5259c939adc8485098b0cce0286ae04b5c181fc2888339673daecc775b08130",
+      "functions": [
+        {
+          "name": "setUp",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "newController",
+          "params": [
+            "dir"
+          ],
+          "returnType": "IngestStatusController",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "statusReadsEveryLastRunFile",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "statusIsEmptyWhenTheDirectoryIsMissing",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "statusIsEmptyWhenTheDirectoryCannotBeListed",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "activityWhenIdleHasNullActiveEntriesAndEmptyLogs",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 12
+        },
+        {
+          "name": "activityReportsActiveWorkAndLogs",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 36
+        },
+        {
+          "name": "fetchScriptsListsTheAvailableSources",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "fetchWithoutAScriptIsABadRequest",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "fetchIsAcceptedWhetherQueuedOrAlreadyRunning",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "runReportsTheNumberOfFilesProcessed",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "runFailureIsAServerError",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "runOfASourceOutsideStagingIsABadRequest",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestStatusControllerTest",
+          "methods": [
+            "setUp",
+            "newController",
+            "statusReadsEveryLastRunFile",
+            "statusIsEmptyWhenTheDirectoryIsMissing",
+            "statusIsEmptyWhenTheDirectoryCannotBeListed",
+            "activityWhenIdleHasNullActiveEntriesAndEmptyLogs",
+            "activityReportsActiveWorkAndLogs",
+            "fetchScriptsListsTheAvailableSources",
+            "fetchWithoutAScriptIsABadRequest",
+            "fetchIsAcceptedWhetherQueuedOrAlreadyRunning",
+            "runReportsTheNumberOfFilesProcessed",
+            "runFailureIsAServerError",
+            "runOfASourceOutsideStagingIsABadRequest"
+          ],
+          "properties": [
+            "statusDir",
+            "watcher",
+            "fetchService",
+            "tracker",
+            "controller"
+          ],
+          "exported": false,
+          "lineCount": 162
+        }
+      ],
+      "imports": [
+        {
+          "source": "org.assertj.core.api.Assertions.assertThat",
+          "specifiers": [
+            "assertThat"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.mock",
+          "specifiers": [
+            "mock"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.when",
+          "specifiers": [
+            "when"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.service.FetchService",
+          "specifiers": [
+            "FetchService"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.watcher.StagingDirectoryWatcher",
+          "specifiers": [
+            "StagingDirectoryWatcher"
+          ]
+        },
+        {
+          "source": "java.io.IOException",
+          "specifiers": [
+            "IOException"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.nio.file.attribute.PosixFilePermissions",
+          "specifiers": [
+            "PosixFilePermissions"
+          ]
+        },
+        {
+          "source": "java.util.List",
+          "specifiers": [
+            "List"
+          ]
+        },
+        {
+          "source": "java.util.Map",
+          "specifiers": [
+            "Map"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.BeforeEach",
+          "specifiers": [
+            "BeforeEach"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.Test",
+          "specifiers": [
+            "Test"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.io.TempDir",
+          "specifiers": [
+            "TempDir"
+          ]
+        },
+        {
+          "source": "org.springframework.http.HttpStatus",
+          "specifiers": [
+            "HttpStatus"
+          ]
+        },
+        {
+          "source": "org.springframework.http.ResponseEntity",
+          "specifiers": [
+            "ResponseEntity"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 183,
+      "hasStructuralAnalysis": true
+    },
+    "src/test/java/com/lantz/ingest/status/IngestStatusServiceTest.java": {
+      "filePath": "src/test/java/com/lantz/ingest/status/IngestStatusServiceTest.java",
+      "contentHash": "8e6493768c57f2cb70afc1925073dba6696787f0bce19c7e51bec1282360731d",
+      "functions": [
+        {
+          "name": "initCreatesTheStatusDirectory",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "recordRunWritesAndReplacesTheTimestamp",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "writeFailureIsLoggedNotThrown",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 8
+        }
+      ],
+      "classes": [
+        {
+          "name": "IngestStatusServiceTest",
+          "methods": [
+            "initCreatesTheStatusDirectory",
+            "recordRunWritesAndReplacesTheTimestamp",
+            "writeFailureIsLoggedNotThrown"
+          ],
+          "properties": [
+            "tmp"
+          ],
+          "exported": false,
+          "lineCount": 35
+        }
+      ],
+      "imports": [
+        {
+          "source": "org.assertj.core.api.Assertions.assertThat",
+          "specifiers": [
+            "assertThat"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.time.Instant",
+          "specifiers": [
+            "Instant"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.Test",
+          "specifiers": [
+            "Test"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.io.TempDir",
+          "specifiers": [
+            "TempDir"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 46,
+      "hasStructuralAnalysis": true
+    },
+    "src/test/java/com/lantz/ingest/store/ChunkStoreTest.java": {
+      "filePath": "src/test/java/com/lantz/ingest/store/ChunkStoreTest.java",
+      "contentHash": "da4cf1842ac2c1dce1dd8df042ede81e50c84fc8a6c8b3d59053875de87df3d4",
+      "functions": [
+        {
+          "name": "setUp",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "info",
+          "params": [
+            "size",
+            "distance"
+          ],
+          "returnType": "CollectionInfo",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "verifyIndexesEnsured",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "publicConstructorBuildsAClientWithAndWithoutAnApiKey",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "missingCollectionIsCreatedWithIndexes",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 19
+        },
+        {
+          "name": "existingMatchingCollectionIsLeftAloneButIndexesAreEnsured",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "existingMismatchedCollectionIsOnlyLoggedNotRecreated",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "unreachableQdrantPropagatesFromEnsureCollection",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "upsertDelegatesToTheEmbeddingStore",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "deleteByPathFiltersOnThePathKeyword",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "deleteByPathExceptKeepsTheGivenIds",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "deleteByPathExceptWithNothingToKeepDeletesTheWholePath",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "deleteIdsDeletesThosePoints",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "deleteIdsWithNoIdsDoesNothing",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "noHashesMeansNoLookup",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "point",
+          "params": [
+            "hash"
+          ],
+          "returnType": "RetrievedPoint",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "existingTextHashesPagesThroughEveryScrollPage",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 24
+        }
+      ],
+      "classes": [
+        {
+          "name": "ChunkStoreTest",
+          "methods": [
+            "setUp",
+            "info",
+            "verifyIndexesEnsured",
+            "publicConstructorBuildsAClientWithAndWithoutAnApiKey",
+            "missingCollectionIsCreatedWithIndexes",
+            "existingMatchingCollectionIsLeftAloneButIndexesAreEnsured",
+            "existingMismatchedCollectionIsOnlyLoggedNotRecreated",
+            "unreachableQdrantPropagatesFromEnsureCollection",
+            "upsertDelegatesToTheEmbeddingStore",
+            "deleteByPathFiltersOnThePathKeyword",
+            "deleteByPathExceptKeepsTheGivenIds",
+            "deleteByPathExceptWithNothingToKeepDeletesTheWholePath",
+            "deleteIdsDeletesThosePoints",
+            "deleteIdsWithNoIdsDoesNothing",
+            "noHashesMeansNoLookup",
+            "point",
+            "existingTextHashesPagesThroughEveryScrollPage"
+          ],
+          "properties": [
+            "client",
+            "embeddingStore",
+            "store",
+            "ID_A",
+            "ID_B"
+          ],
+          "exported": false,
+          "lineCount": 224
+        }
+      ],
+      "imports": [
+        {
+          "source": "org.assertj.core.api.Assertions.assertThat",
+          "specifiers": [
+            "assertThat"
+          ]
+        },
+        {
+          "source": "org.assertj.core.api.Assertions.assertThatThrownBy",
+          "specifiers": [
+            "assertThatThrownBy"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.any",
+          "specifiers": [
+            "any"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.anyString",
+          "specifiers": [
+            "anyString"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.eq",
+          "specifiers": [
+            "eq"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.isNull",
+          "specifiers": [
+            "isNull"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.mock",
+          "specifiers": [
+            "mock"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.never",
+          "specifiers": [
+            "never"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.times",
+          "specifiers": [
+            "times"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.verify",
+          "specifiers": [
+            "verify"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.verifyNoInteractions",
+          "specifiers": [
+            "verifyNoInteractions"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.when",
+          "specifiers": [
+            "when"
+          ]
+        },
+        {
+          "source": "com.google.common.util.concurrent.Futures",
+          "specifiers": [
+            "Futures"
+          ]
+        },
+        {
+          "source": "com.lantz.rag.RagContract",
+          "specifiers": [
+            "RagContract"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.embedding.Embedding",
+          "specifiers": [
+            "Embedding"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.data.segment.TextSegment",
+          "specifiers": [
+            "TextSegment"
+          ]
+        },
+        {
+          "source": "dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore",
+          "specifiers": [
+            "QdrantEmbeddingStore"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.PointIdFactory",
+          "specifiers": [
+            "PointIdFactory"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.QdrantClient",
+          "specifiers": [
+            "QdrantClient"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.ValueFactory",
+          "specifiers": [
+            "ValueFactory"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.CollectionConfig",
+          "specifiers": [
+            "CollectionConfig"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.CollectionInfo",
+          "specifiers": [
+            "CollectionInfo"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.CollectionOperationResponse",
+          "specifiers": [
+            "CollectionOperationResponse"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.CollectionParams",
+          "specifiers": [
+            "CollectionParams"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.CreateCollection",
+          "specifiers": [
+            "CreateCollection"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.Distance",
+          "specifiers": [
+            "Distance"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.PayloadSchemaType",
+          "specifiers": [
+            "PayloadSchemaType"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.VectorParams",
+          "specifiers": [
+            "VectorParams"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Collections.VectorsConfig",
+          "specifiers": [
+            "VectorsConfig"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Common.Filter",
+          "specifiers": [
+            "Filter"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Common.PointId",
+          "specifiers": [
+            "PointId"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Points.RetrievedPoint",
+          "specifiers": [
+            "RetrievedPoint"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Points.ScrollPoints",
+          "specifiers": [
+            "ScrollPoints"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Points.ScrollResponse",
+          "specifiers": [
+            "ScrollResponse"
+          ]
+        },
+        {
+          "source": "io.qdrant.client.grpc.Points.UpdateResult",
+          "specifiers": [
+            "UpdateResult"
+          ]
+        },
+        {
+          "source": "java.util.List",
+          "specifiers": [
+            "List"
+          ]
+        },
+        {
+          "source": "java.util.Set",
+          "specifiers": [
+            "Set"
+          ]
+        },
+        {
+          "source": "java.util.UUID",
+          "specifiers": [
+            "UUID"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.ExecutionException",
+          "specifiers": [
+            "ExecutionException"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.BeforeEach",
+          "specifiers": [
+            "BeforeEach"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.Test",
+          "specifiers": [
+            "Test"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentCaptor",
+          "specifiers": [
+            "ArgumentCaptor"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 271,
+      "hasStructuralAnalysis": true
+    },
+    "src/test/java/com/lantz/ingest/watcher/StagingDirectoryWatcherPollLoopTest.java": {
+      "filePath": "src/test/java/com/lantz/ingest/watcher/StagingDirectoryWatcherPollLoopTest.java",
+      "contentHash": "898414cafbce69e06a2a4307d03b0ed6b959e8511ccf0c1c8c4b52162d1169cf",
+      "functions": [
+        {
+          "name": "setUp",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "tearDown",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "newWatcher",
+          "params": [
+            "sweepMinutes"
+          ],
+          "returnType": "StagingDirectoryWatcher",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "named",
+          "params": [
+            "name"
+          ],
+          "returnType": "ArgumentMatcher<Path>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "event",
+          "params": [
+            "kind",
+            "name"
+          ],
+          "returnType": "WatchEvent<Path>",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "key",
+          "params": [
+            "dir",
+            "valid"
+          ],
+          "returnType": "WatchKey",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "createAndModifyEventsForEligibleFilesAreIngested",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 38
+        },
+        {
+          "name": "aFailureHandlingOneKeyDoesNotEndTheLoop",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "overflowRunsACatchUpSweepRightAway",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 14
+        }
+      ],
+      "classes": [
+        {
+          "name": "StagingDirectoryWatcherPollLoopTest",
+          "methods": [
+            "setUp",
+            "tearDown",
+            "newWatcher",
+            "named",
+            "event",
+            "key",
+            "createAndModifyEventsForEligibleFilesAreIngested",
+            "aFailureHandlingOneKeyDoesNotEndTheLoop",
+            "overflowRunsACatchUpSweepRightAway"
+          ],
+          "properties": [
+            "tmp",
+            "ingestion",
+            "status",
+            "service",
+            "staging",
+            "watcher"
+          ],
+          "exported": false,
+          "lineCount": 119
+        }
+      ],
+      "imports": [
+        {
+          "source": "java.nio.file.StandardWatchEventKinds.ENTRY_CREATE",
+          "specifiers": [
+            "ENTRY_CREATE"
+          ]
+        },
+        {
+          "source": "java.nio.file.StandardWatchEventKinds.ENTRY_DELETE",
+          "specifiers": [
+            "ENTRY_DELETE"
+          ]
+        },
+        {
+          "source": "java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY",
+          "specifiers": [
+            "ENTRY_MODIFY"
+          ]
+        },
+        {
+          "source": "java.nio.file.StandardWatchEventKinds.OVERFLOW",
+          "specifiers": [
+            "OVERFLOW"
+          ]
+        },
+        {
+          "source": "org.assertj.core.api.Assertions.assertThat",
+          "specifiers": [
+            "assertThat"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.any",
+          "specifiers": [
+            "any"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.anyString",
+          "specifiers": [
+            "anyString"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.argThat",
+          "specifiers": [
+            "argThat"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.eq",
+          "specifiers": [
+            "eq"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.doReturn",
+          "specifiers": [
+            "doReturn"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.mock",
+          "specifiers": [
+            "mock"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.never",
+          "specifiers": [
+            "never"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.timeout",
+          "specifiers": [
+            "timeout"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.verify",
+          "specifiers": [
+            "verify"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.when",
+          "specifiers": [
+            "when"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.service.IngestionService",
+          "specifiers": [
+            "IngestionService"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.status.IngestStatusService",
+          "specifiers": [
+            "IngestStatusService"
+          ]
+        },
+        {
+          "source": "java.nio.file.ClosedWatchServiceException",
+          "specifiers": [
+            "ClosedWatchServiceException"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.nio.file.WatchEvent",
+          "specifiers": [
+            "WatchEvent"
+          ]
+        },
+        {
+          "source": "java.nio.file.WatchKey",
+          "specifiers": [
+            "WatchKey"
+          ]
+        },
+        {
+          "source": "java.nio.file.WatchService",
+          "specifiers": [
+            "WatchService"
+          ]
+        },
+        {
+          "source": "java.util.List",
+          "specifiers": [
+            "List"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.TimeUnit",
+          "specifiers": [
+            "TimeUnit"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.AfterEach",
+          "specifiers": [
+            "AfterEach"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.BeforeEach",
+          "specifiers": [
+            "BeforeEach"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.Test",
+          "specifiers": [
+            "Test"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.io.TempDir",
+          "specifiers": [
+            "TempDir"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatcher",
+          "specifiers": [
+            "ArgumentMatcher"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 155,
+      "hasStructuralAnalysis": true
+    },
+    "src/test/java/com/lantz/ingest/watcher/StagingDirectoryWatcherScanTest.java": {
+      "filePath": "src/test/java/com/lantz/ingest/watcher/StagingDirectoryWatcherScanTest.java",
+      "contentHash": "f6eb3ad8850464c62578737d548379b6fdb5dbfc60ec7cb188c6c3a5da246330",
+      "functions": [
+        {
+          "name": "setUp",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "tearDown",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "newWatcher",
+          "params": [
+            "dir",
+            "excluded",
+            "sweepMinutes"
+          ],
+          "returnType": "StagingDirectoryWatcher",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "named",
+          "params": [
+            "name"
+          ],
+          "returnType": "ArgumentMatcher<Path>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "write",
+          "params": [
+            "dir"
+          ],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 4
+        },
+        {
+          "name": "missingStagingDirIsCreatedAndTheSweepIsScheduled",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "unreadableDirectoriesAreSkippedByRegistrationAndScan",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "runSourceIngestsOnlyEligibleFilesAndRecordsTheSource",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 24
+        },
+        {
+          "name": "runSourceForAMissingOrExcludedSourceDoesNothing",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "filesInTheStagingRootBelongToTheRootSource",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "aFailingIngestIsLoggedAndTheWalkContinues",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 12
+        },
+        {
+          "name": "sourceNamesThatLeaveTheStagingRootAreRejected",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "sweepBeforeStartHasNoPollLoopToRestart",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "sweepRestartsADeadPollLoop",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "aCrashingSweepIsContainedSoTheScheduleSurvives",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "stopBeforeStartIsHarmless",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 5
+        }
+      ],
+      "classes": [
+        {
+          "name": "StagingDirectoryWatcherScanTest",
+          "methods": [
+            "setUp",
+            "tearDown",
+            "newWatcher",
+            "named",
+            "write",
+            "missingStagingDirIsCreatedAndTheSweepIsScheduled",
+            "unreadableDirectoriesAreSkippedByRegistrationAndScan",
+            "runSourceIngestsOnlyEligibleFilesAndRecordsTheSource",
+            "runSourceForAMissingOrExcludedSourceDoesNothing",
+            "filesInTheStagingRootBelongToTheRootSource",
+            "aFailingIngestIsLoggedAndTheWalkContinues",
+            "sourceNamesThatLeaveTheStagingRootAreRejected",
+            "sweepBeforeStartHasNoPollLoopToRestart",
+            "sweepRestartsADeadPollLoop",
+            "aCrashingSweepIsContainedSoTheScheduleSurvives",
+            "stopBeforeStartIsHarmless"
+          ],
+          "properties": [
+            "tmp",
+            "ingestion",
+            "status",
+            "staging",
+            "locked",
+            "watcher"
+          ],
+          "exported": false,
+          "lineCount": 181
+        }
+      ],
+      "imports": [
+        {
+          "source": "org.assertj.core.api.Assertions.assertThat",
+          "specifiers": [
+            "assertThat"
+          ]
+        },
+        {
+          "source": "org.assertj.core.api.Assertions.assertThatThrownBy",
+          "specifiers": [
+            "assertThatThrownBy"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.any",
+          "specifiers": [
+            "any"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.anyString",
+          "specifiers": [
+            "anyString"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.argThat",
+          "specifiers": [
+            "argThat"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatchers.eq",
+          "specifiers": [
+            "eq"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.doThrow",
+          "specifiers": [
+            "doThrow"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.mock",
+          "specifiers": [
+            "mock"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.never",
+          "specifiers": [
+            "never"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.spy",
+          "specifiers": [
+            "spy"
+          ]
+        },
+        {
+          "source": "org.mockito.Mockito.verify",
+          "specifiers": [
+            "verify"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.service.IngestionService",
+          "specifiers": [
+            "IngestionService"
+          ]
+        },
+        {
+          "source": "com.lantz.ingest.status.IngestStatusService",
+          "specifiers": [
+            "IngestStatusService"
+          ]
+        },
+        {
+          "source": "java.nio.file.Files",
+          "specifiers": [
+            "Files"
+          ]
+        },
+        {
+          "source": "java.nio.file.Path",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "java.nio.file.attribute.PosixFilePermissions",
+          "specifiers": [
+            "PosixFilePermissions"
+          ]
+        },
+        {
+          "source": "java.time.Duration",
+          "specifiers": [
+            "Duration"
+          ]
+        },
+        {
+          "source": "java.util.concurrent.TimeUnit",
+          "specifiers": [
+            "TimeUnit"
+          ]
+        },
+        {
+          "source": "org.awaitility.Awaitility",
+          "specifiers": [
+            "Awaitility"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.AfterEach",
+          "specifiers": [
+            "AfterEach"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.BeforeEach",
+          "specifiers": [
+            "BeforeEach"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.Test",
+          "specifiers": [
+            "Test"
+          ]
+        },
+        {
+          "source": "org.junit.jupiter.api.io.TempDir",
+          "specifiers": [
+            "TempDir"
+          ]
+        },
+        {
+          "source": "org.mockito.ArgumentMatcher",
+          "specifiers": [
+            "ArgumentMatcher"
+          ]
+        },
+        {
+          "source": "org.springframework.test.util.ReflectionTestUtils",
+          "specifiers": [
+            "ReflectionTestUtils"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 212,
       "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/watcher/StagingDirectoryWatcherTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/watcher/StagingDirectoryWatcherTest.java",
-      "contentHash": "d1784b3b93f515f00b7bc480d8ed7f71b88f6640dda23567a9b652611b78b7cb",
+      "contentHash": "61d59cf97fcce2bbd494b32258341b0d81f02174b18c001864d134ed0cb52c0d",
       "functions": [
         {
           "name": "tearDown",
@@ -3858,6 +5646,26 @@
           ],
           "returnType": "StagingDirectoryWatcher",
           "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "newWatcher",
+          "params": [
+            "staging",
+            "unwatched",
+            "sweepMinutes"
+          ],
+          "returnType": "StagingDirectoryWatcher",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "startSettled",
+          "params": [
+            "staging"
+          ],
+          "returnType": "int",
+          "exported": false,
           "lineCount": 4
         },
         {
@@ -3877,11 +5685,25 @@
           "lineCount": 9
         },
         {
+          "name": "stopDuringWatchRegistrationEndsItCleanly",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 12
+        },
+        {
           "name": "symlinkedStagingRootStillWatchesPerSourceDirectories",
           "params": [],
           "returnType": "void",
           "exported": false,
           "lineCount": 11
+        },
+        {
+          "name": "unwatchedSourceGetsNoWatchButIsStillScannedAndSwept",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 17
         },
         {
           "name": "danglingSymlinkFailsStartupWithAClearMessage",
@@ -3940,9 +5762,13 @@
             "tearDown",
             "realAndLink",
             "newWatcher",
+            "newWatcher",
+            "startSettled",
             "named",
             "symlinkedStagingRootIsScannedOnStartup",
+            "stopDuringWatchRegistrationEndsItCleanly",
             "symlinkedStagingRootStillWatchesPerSourceDirectories",
+            "unwatchedSourceGetsNoWatchButIsStillScannedAndSwept",
             "danglingSymlinkFailsStartupWithAClearMessage",
             "sweepIngestsFilesChangedSinceStartupInDirectoriesTheWatcherNeverRegistered",
             "sweepIgnoresFilesOlderThanTheWatermark",
@@ -3958,7 +5784,7 @@
             "watcher"
           ],
           "exported": false,
-          "lineCount": 147
+          "lineCount": 195
         }
       ],
       "imports": [
@@ -4065,6 +5891,12 @@
           ]
         },
         {
+          "source": "java.util.concurrent.TimeUnit",
+          "specifiers": [
+            "TimeUnit"
+          ]
+        },
+        {
           "source": "org.junit.jupiter.api.AfterEach",
           "specifiers": [
             "AfterEach"
@@ -4084,7 +5916,7 @@
         }
       ],
       "exports": [],
-      "totalLines": 172,
+      "totalLines": 221,
       "hasStructuralAnalysis": true
     }
   }

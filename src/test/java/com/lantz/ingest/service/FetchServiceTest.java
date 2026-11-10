@@ -134,4 +134,78 @@ class FetchServiceTest {
     await().atMost(Duration.ofSeconds(5)).until(() -> service.fetchAsync("ghost"));
     assertThat(tracker.getFetchLog()).isEmpty();
   }
+
+  @Test
+  void availableSourcesListsScriptsSorted() throws Exception {
+    script("npr", "true");
+    script("bbc", "true");
+    Files.writeString(scripts.resolve("README.md"), "not a script");
+
+    assertThat(service.availableSources()).containsExactly("bbc", "npr");
+    assertThat(service.scriptExists("npr")).isTrue();
+  }
+
+  @Test
+  void availableSourcesIsEmptyWhenTheScriptDirIsMissingOrUnreadable() throws Exception {
+    FetchService missing =
+        new FetchService(scripts.resolve("nope").toString(), tracker, watcher, "", 30, 30);
+    assertThat(missing.availableSources()).isEmpty();
+
+    Path locked = Files.createDirectory(scripts.resolve("locked"));
+    Files.setPosixFilePermissions(
+        locked, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+    try {
+      FetchService unreadable = new FetchService(locked.toString(), tracker, watcher, "", 30, 30);
+      assertThat(unreadable.availableSources()).isEmpty();
+    } finally {
+      Files.setPosixFilePermissions(
+          locked, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    }
+  }
+
+  @Test
+  void blankLongRunningEntriesAreIgnoredAndZeroTimeoutsDisableTheWatchdog() throws Exception {
+    FetchService svc =
+        new FetchService(scripts.toString(), tracker, watcher, " mirror, ,,other ", 0, 0);
+    script("mirror", "echo long");
+    script("npr", "echo quick");
+
+    svc.fetchAsync("mirror");
+    svc.fetchAsync("npr");
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> "ok".equals(lastStatus("mirror")));
+    await().atMost(Duration.ofSeconds(10)).until(() -> "ok".equals(lastStatus("npr")));
+  }
+
+  @Test
+  void scriptThatCannotBeStartedIsRecordedAsAnError() throws Exception {
+    FetchService failing =
+        new FetchService(scripts.toString(), tracker, watcher, "mirror", 30, 30) {
+          @Override
+          Process startProcess(ProcessBuilder pb) throws IOException {
+            assertThat(pb.environment()).containsEntry("SOURCE", "npr");
+            throw new IOException("cannot run program");
+          }
+        };
+    script("npr", "echo never");
+
+    failing.fetchAsync("npr");
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> "error".equals(lastStatus("npr")));
+    verify(watcher, never()).ingestRecentlyModified(eq("npr"), any());
+    await().atMost(Duration.ofSeconds(5)).until(() -> failing.fetchAsync("npr"));
+  }
+
+  @Test
+  void rejectedSubmissionReleasesTheSourceAndPropagates() throws Exception {
+    ((java.util.concurrent.ExecutorService)
+            org.springframework.test.util.ReflectionTestUtils.getField(service, "quickLane"))
+        .shutdownNow();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.fetchAsync("npr"))
+        .isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
+    // The failed submission must not leave the source marked in flight.
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.fetchAsync("npr"))
+        .isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
+  }
 }

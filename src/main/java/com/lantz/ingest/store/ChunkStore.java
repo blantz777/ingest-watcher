@@ -1,16 +1,21 @@
 package com.lantz.ingest.store;
 
+import static com.lantz.rag.RagContract.PATH;
+import static com.lantz.rag.RagContract.TEXT_HASH;
 import static io.qdrant.client.ConditionFactory.matchKeyword;
 import static io.qdrant.client.ConditionFactory.matchKeywords;
 
+import com.lantz.rag.CollectionCheck;
+import com.lantz.rag.RagContract;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
+import io.qdrant.client.ConditionFactory;
+import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
 import io.qdrant.client.QdrantGrpcClient;
 import io.qdrant.client.WithPayloadSelectorFactory;
 import io.qdrant.client.grpc.Collections.CreateCollection;
-import io.qdrant.client.grpc.Collections.Distance;
 import io.qdrant.client.grpc.Collections.OptimizersConfigDiff;
 import io.qdrant.client.grpc.Collections.PayloadSchemaType;
 import io.qdrant.client.grpc.Collections.QuantizationConfig;
@@ -19,6 +24,7 @@ import io.qdrant.client.grpc.Collections.ScalarQuantization;
 import io.qdrant.client.grpc.Collections.VectorParams;
 import io.qdrant.client.grpc.Collections.VectorsConfig;
 import io.qdrant.client.grpc.Common.Filter;
+import io.qdrant.client.grpc.Common.PointId;
 import io.qdrant.client.grpc.Points.RetrievedPoint;
 import io.qdrant.client.grpc.Points.ScrollPoints;
 import io.qdrant.client.grpc.Points.ScrollResponse;
@@ -26,8 +32,10 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +43,8 @@ import org.springframework.stereotype.Component;
  * The Qdrant side of ingestion: upserts chunks under caller-chosen (deterministic) ids, deletes a
  * document's chunks by its staging-relative path, and looks up which chunk texts are already
  * stored. Points are written through LangChain4j's {@link QdrantEmbeddingStore}, so the payload
- * layout ({@code text_segment} plus flattened metadata) stays what Ai-router's retriever reads.
+ * layout ({@code text_segment} plus flattened metadata) stays what Ai-router's retriever reads; the
+ * keys and collection settings are defined once in rag-common's {@link RagContract}.
  *
  * <p>Delete-by-path and the text-hash lookup filter on payload fields, which is only cheap with a
  * keyword index; {@link #ensureCollection} creates the collection (if missing) and those indexes.
@@ -44,15 +53,6 @@ import org.springframework.stereotype.Component;
 public class ChunkStore {
 
   private static final Logger log = LoggerFactory.getLogger(ChunkStore.class);
-
-  /** Payload field holding the file's path relative to the staging root. */
-  public static final String PATH = "path";
-
-  /** Payload field holding the SHA-256 of the chunk text. */
-  public static final String TEXT_HASH = "text_hash";
-
-  /** Payload field holding the source (top-level staging directory). */
-  public static final String SOURCE = "source";
 
   private static final int SCROLL_PAGE = 256;
 
@@ -69,6 +69,7 @@ public class ChunkStore {
    * @param apiKey optional Qdrant API key, bound from {@code qdrant.api-key}; blank disables
    *     API-key auth
    */
+  @Autowired
   public ChunkStore(
       @Value("${qdrant.host}") String host,
       @Value("${qdrant.port}") int port,
@@ -84,16 +85,37 @@ public class ChunkStore {
   }
 
   /**
+   * Creates the store from already-built collaborators. Used by tests, which substitute a mocked
+   * client and embedding store.
+   */
+  ChunkStore(QdrantClient client, QdrantEmbeddingStore store, String collection) {
+    this.client = client;
+    this.store = store;
+    this.collection = collection;
+  }
+
+  /**
    * Creates the collection if it does not exist, then makes sure the keyword indexes used for
    * delete-by-path, text-hash dedupe and per-source filtering exist (creating an existing index is
    * a no-op). New collections keep full vectors on disk and an int8 copy in RAM, so search stays
-   * memory-resident even when the float vectors outgrow the host's RAM.
+   * memory-resident even when the float vectors outgrow the host's RAM. An existing collection
+   * whose vector settings do not match the embedding model is logged as an ERROR (ingests still
+   * run, but Ai-router's searches would return noise).
    *
    * @param dimension vector size of the embedding model
    * @throws Exception if Qdrant is unreachable or rejects the request
    */
   public void ensureCollection(int dimension) throws Exception {
-    if (!client.collectionExistsAsync(collection).get()) {
+    if (client.collectionExistsAsync(collection).get()) {
+      String problem =
+          CollectionCheck.mismatch(client.getCollectionInfoAsync(collection).get(), dimension);
+      if (problem != null) {
+        log.error(
+            "ChunkStore: collection '{}' does not match the embedding model -- {}",
+            collection,
+            problem);
+      }
+    } else {
       log.info("ChunkStore: creating collection '{}' ({} dims)", collection, dimension);
       client
           .createCollectionAsync(
@@ -104,7 +126,7 @@ public class ChunkStore {
                           .setParams(
                               VectorParams.newBuilder()
                                   .setSize(dimension)
-                                  .setDistance(Distance.Cosine)
+                                  .setDistance(RagContract.DISTANCE)
                                   .setOnDisk(true)))
                   .setQuantizationConfig(
                       QuantizationConfig.newBuilder()
@@ -118,7 +140,7 @@ public class ChunkStore {
                   .build())
           .get();
     }
-    for (String field : List.of(PATH, TEXT_HASH, SOURCE)) {
+    for (String field : RagContract.KEYWORD_INDEXED) {
       client
           .createPayloadIndexAsync(
               collection, field, PayloadSchemaType.Keyword, null, true, null, null)
@@ -147,6 +169,34 @@ public class ChunkStore {
     client
         .deleteAsync(collection, Filter.newBuilder().addMust(matchKeyword(PATH, path)).build())
         .get();
+  }
+
+  /**
+   * Deletes the points of {@code path} that are not in {@code keepIds}: the previous version of a
+   * document, once its new version is fully written.
+   *
+   * @param path staging-relative path of the document
+   * @param keepIds point ids of the version just written (UUID strings)
+   * @throws Exception if the delete fails
+   */
+  public void deleteByPathExcept(String path, Collection<String> keepIds) throws Exception {
+    Filter.Builder filter = Filter.newBuilder().addMust(matchKeyword(PATH, path));
+    if (!keepIds.isEmpty()) filter.addMustNot(ConditionFactory.hasId(pointIds(keepIds)));
+    client.deleteAsync(collection, filter.build()).get();
+  }
+
+  /**
+   * Deletes the given points (a partly written new version, after a failed ingest).
+   *
+   * @param ids point ids (UUID strings)
+   * @throws Exception if the delete fails
+   */
+  public void deleteIds(Collection<String> ids) throws Exception {
+    if (!ids.isEmpty()) client.deleteAsync(collection, pointIds(ids)).get();
+  }
+
+  private static List<PointId> pointIds(Collection<String> ids) {
+    return ids.stream().map(id -> PointIdFactory.id(UUID.fromString(id))).toList();
   }
 
   /**
