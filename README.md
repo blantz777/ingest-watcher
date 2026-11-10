@@ -79,6 +79,7 @@ Reinstall: `crontab ~/ingest/scripts/crontab.txt`
 |---|---|
 | `scripts/feeds/{source}.sh` | Per-feed trigger — one file per source |
 | `scripts/fetch-rss.sh` | Downloads an RSS/Atom feed via curl |
+| `scripts/fetch-rss-articles.sh` | Reads an RSS feed and downloads the full page behind each new item (InfoQ) |
 | `scripts/fetch-httrack.sh` | Mirrors a site with HTTrack |
 | `scripts/crontab.txt` | Full cron schedule (US Eastern local times) |
 | `scripts/fetch-wikidump.sh` | Downloads a Fandom XML dump and converts it to Markdown (`scripts/wikidump/`) |

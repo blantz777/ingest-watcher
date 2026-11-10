@@ -30,6 +30,7 @@
 30 5 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/theverge-ai
 31 5 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/infoq-ai
 32 5 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/ollama-blog
+33 5 * * *   curl -s -X POST http://localhost:8081/ingest/fetch/infoq-java
 
 # Entertainment RSS -- daily 6am local
 0 6 * * *    curl -s -X POST http://localhost:8081/ingest/fetch/deadline

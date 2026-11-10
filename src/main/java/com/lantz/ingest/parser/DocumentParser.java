@@ -17,6 +17,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
+import org.jsoup.select.Elements;
 import org.jsoup.select.NodeVisitor;
 import org.springframework.stereotype.Component;
 
@@ -32,12 +33,26 @@ public class DocumentParser {
   private static final long MAX_HTML_BYTES = 16L * 1024 * 1024;
 
   /**
-   * Candidate main-content containers, most specific first: MediaWiki/Fandom article body, then
-   * generic HTML5 and common doc-site wrappers.
+   * Candidate main-content containers, most specific first: MediaWiki/Fandom article body, InfoQ
+   * article body (its {@code <main>} also holds breadcrumbs, follower counts, related-content lists
+   * and a newsletter box), then generic HTML5 and common doc-site wrappers.
    */
   private static final String[] CONTENT_SELECTORS = {
-    "div.mw-parser-output", "main", "article", "[role=main]", "#content", "#main-content"
+    "div.mw-parser-output",
+    "div.article__data",
+    "main",
+    "article",
+    "[role=main]",
+    "#content",
+    "#main-content"
   };
+
+  /**
+   * Content selectors whose body may be split across several sibling containers, all of which are
+   * kept: an InfoQ podcast page has one {@code div.article__data} for the episode summary and
+   * another for the transcript.
+   */
+  private static final Set<String> MULTI_PART_SELECTORS = Set.of("div.article__data");
 
   /**
    * Site chrome removed before text extraction: navigation, headers/footers, wiki nav boxes, tables
@@ -112,11 +127,30 @@ public class DocumentParser {
    * @return extracted text (may be empty)
    * @throws IOException if the file cannot be read
    */
+  /**
+   * Returns every outermost element matching {@code selector}, in document order, as one element:
+   * the match itself when there is just one, else a detached wrapper holding copies of each.
+   *
+   * @return the combined content, or null if nothing matches
+   */
+  private static Element allParts(Document doc, String selector) {
+    Elements parts = doc.select(selector);
+    if (parts.size() <= 1) return parts.first();
+    Element wrapper = new Element("div");
+    for (Element part : parts) {
+      if (part.parents().stream().noneMatch(parts::contains)) wrapper.appendChild(part.clone());
+    }
+    return wrapper;
+  }
+
   static String htmlToText(Path file) throws IOException {
     Document doc = Jsoup.parse(file.toFile());
     Element content = null;
     for (String selector : CONTENT_SELECTORS) {
-      content = doc.selectFirst(selector);
+      content =
+          MULTI_PART_SELECTORS.contains(selector)
+              ? allParts(doc, selector)
+              : doc.selectFirst(selector);
       if (content != null) break;
     }
     if (content == null) content = doc.body();

@@ -47,6 +47,52 @@ class DocumentParserTest {
   }
 
   @Test
+  void infoqPageKeepsOnlyTheArticleDataBody() throws IOException {
+    // Shape of an InfoQ news/presentation/podcast page (scripts/fetch-rss-articles.sh): the chrome
+    // sits inside <main>/<article> around div.article__data, so <main> alone would keep it.
+    Path page = dir.resolve("news-2026-11-java-news-roundup.html");
+    Files.writeString(
+        page,
+        """
+        <html><head><title>Java News Roundup - InfoQ</title></head><body>
+        <main><article class="article">
+          <div class="article__header">InfoQ Homepage News Linkedin26K Followers</div>
+          <div class="article__content">
+            <div class="article__data"><p>JDK 26 reached Rampdown Phase One.</p></div>
+            <div class="related__group">Cloudflare Scales D1 Control Plane</div>
+          </div>
+          <div class="newsletter">The InfoQ Newsletter, sent out every Tuesday.</div>
+        </article></main>
+        </body></html>
+        """);
+
+    assertThat(DocumentParser.htmlToText(page))
+        .isEqualTo("Java News Roundup - InfoQ\n\nJDK 26 reached Rampdown Phase One.");
+  }
+
+  @Test
+  void infoqPodcastKeepsEveryArticleDataPartOnce() throws IOException {
+    // Podcast pages split the body: one div.article__data for the summary, one for the transcript.
+    // A part nested inside another must not be emitted twice.
+    Path page = dir.resolve("podcasts-llm-inference.html");
+    Files.writeString(
+        page,
+        """
+        <html><head><title>LLM Inference - InfoQ</title></head><body><main><article>
+          <div class="article__data"><p>In this episode we discuss inference.</p></div>
+          <div class="related__group">AWS Ships Continuum</div>
+          <div class="article__data"><p>Transcript.</p>
+            <div class="article__data"><p>Host: welcome.</p></div></div>
+        </article></main></body></html>
+        """);
+
+    assertThat(DocumentParser.htmlToText(page))
+        .isEqualTo(
+            "LLM Inference - InfoQ\n\nIn this episode we discuss inference.\n\nTranscript.\n\n"
+                + "Host: welcome.");
+  }
+
+  @Test
   void pageWithoutAContentContainerFallsBackToTheBodyMinusNavigation() throws IOException {
     Path page = dir.resolve("guide.html");
     Files.writeString(

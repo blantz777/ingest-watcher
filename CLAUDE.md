@@ -39,7 +39,7 @@ jar and `scripts/run.sh` to `mini3:~/ingest/`, then calls `./restart.sh`, which 
 copy them by hand when they change:
 ```bash
 scp scripts/feeds/*.sh brian@10.0.1.248:~/ingest/scripts/feeds/
-scp scripts/fetch-rss.sh scripts/fetch-httrack.sh scripts/fetch-wikidump.sh brian@10.0.1.248:~/ingest/scripts/
+scp scripts/fetch-rss.sh scripts/fetch-rss-articles.sh scripts/fetch-httrack.sh scripts/fetch-wikidump.sh brian@10.0.1.248:~/ingest/scripts/
 ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh'
 ```
 
@@ -52,6 +52,7 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 ├── scripts/
 │   ├── run.sh                  launch script (run by the launchd agent)
 │   ├── fetch-rss.sh            base RSS fetcher (curl → staging)
+│   ├── fetch-rss-articles.sh   RSS feed → full article page per item (InfoQ)
 │   ├── fetch-httrack.sh        base HTTrack mirror wrapper
 │   └── feeds/                  per-feed trigger scripts (one per source)
 │       ├── npr.sh
@@ -120,7 +121,8 @@ written again (metric `ingest.segments.deduplicated`). Trade-off: if the documen
 chunk changes, other documents regain it only when they are re-ingested themselves.
 
 HTML is reduced to the article body before chunking (`DocumentParser`: MediaWiki
-`div.mw-parser-output`, else `main`/`article`, with nav/header/footer/TOC/nav boxes removed).
+`div.mw-parser-output`, else InfoQ's `div.article__data` — every one on the page, since podcasts
+split summary and transcript — else `main`/`article`, with nav/header/footer/TOC/nav boxes removed).
 HTTrack query-variant files (`<name><4 hex>.html` next to `<name>.html`) are skipped by the watcher.
 
 `ChunkStore.ensureCollection` runs at startup. It creates the collection if it is missing
@@ -234,6 +236,17 @@ Add `scripts/feeds/{source}.sh`. It must call one of the base scripts:
 #!/bin/bash
 ~/ingest/scripts/fetch-rss.sh https://example.com/feed.xml ~/ingest/staging/{source}
 ```
+
+**RSS feed whose items are only summaries — fetch the full articles** (`infoq-ai`, `infoq-java`):
+```bash
+#!/bin/bash
+~/ingest/scripts/fetch-rss-articles.sh https://feed.infoq.com/java/ ~/ingest/staging/{source}
+```
+It reads the feed (not staged) and saves the page behind each item link as
+`<url path with / → ->.html`, skipping pages already on disk, 3 s apart (InfoQ's `Crawl-delay`;
+optional third argument). It writes `last_run` and exits 0 unless the feed can't be read, or every
+page failed and nothing is staged; a failed page is simply retried on the next run. Fine on the
+quick lane: a daily run downloads only the new items (InfoQ feeds carry 5–15).
 
 **HTTrack mirror:**
 ```bash
