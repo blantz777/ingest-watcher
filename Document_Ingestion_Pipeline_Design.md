@@ -194,7 +194,7 @@ A lightweight Spring Boot application (`~/git/ai/ingest-watcher`) that watches t
 ### 5.1 Dependencies (build.gradle)
 
 ```groovy
-// dependencyManagement { imports { mavenBom 'dev.langchain4j:langchain4j-bom:1.21.0' } }
+// dependencyManagement { imports { mavenBom 'dev.langchain4j:langchain4j-bom:1.23.0' } }
 implementation 'dev.langchain4j:langchain4j'
 implementation 'com.lantz:rag-common:1.0.0'   // embedding model + splitter + Qdrant contract
 implementation 'dev.langchain4j:langchain4j-qdrant'

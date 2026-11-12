@@ -5,7 +5,7 @@ Mac Mini. Watches staging directories
 for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2, and upserts into
 Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
-Uses LangChain4j BOM `1.21.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
+Uses LangChain4j BOM `1.23.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
 only — no chat model, no MCP). Keep this in step with Ai-router's LangChain4j version: both write
 to the Qdrant collection Ai-router reads via the same `AllMiniLmL6V2EmbeddingModel`, and a version
 drift between the two embedding models is a real (if unlikely) risk of producing vectors that are no
