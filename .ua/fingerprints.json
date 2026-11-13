@@ -1,21 +1,21 @@
 {
   "version": "1.0.0",
-  "gitCommitHash": "aa305747f6fed6d82df1473f7c25d2d03404fc73",
-  "generatedAt": "2026-11-09T21:04:02.473Z",
+  "gitCommitHash": "d3b5efb9a43d503f912c379c5ba8506a0b1f506d",
+  "generatedAt": "2026-11-13T19:38:27.046Z",
   "files": {
     "CLAUDE.md": {
       "filePath": "CLAUDE.md",
-      "contentHash": "31d808b7a716be99d8c2e8c343bbfba14de07b5caf80b7b84e3300ca307cac6f",
+      "contentHash": "835d7518c91092af96c5b050ed1b598a1595f682662441b56369b6f7974fbf53",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 327,
+      "totalLines": 340,
       "hasStructuralAnalysis": true
     },
     "Document_Ingestion_Pipeline_Design.md": {
       "filePath": "Document_Ingestion_Pipeline_Design.md",
-      "contentHash": "4083a5143be0aebbc9cfc2c625fcf1bead8e2174cdf06c9f51d5ed9f10496294",
+      "contentHash": "db6555eb0f6a19e7668661e4e83a2f360b665d7c44b986bd744fd8b8b8a0aeb2",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -25,7 +25,7 @@
     },
     "Document_Summarization_Design.md": {
       "filePath": "Document_Summarization_Design.md",
-      "contentHash": "d79f90313e34e1c5787595738b117a8b16b46f0fbdd225358e9ba3673253f9ba",
+      "contentHash": "a864a0e78804653f16c5d46886fe94d48f5a557e382c323854236ed8496dfd96",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -35,17 +35,17 @@
     },
     "README.md": {
       "filePath": "README.md",
-      "contentHash": "b117f399378a8a4ab1ece9dee3e97b46a7d2baa5c7931e83e868d84e5543bacf",
+      "contentHash": "4056c775190d329da06ae3912b62becd8c854357835ef2d00e1355af2bd6b3f4",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 112,
+      "totalLines": 113,
       "hasStructuralAnalysis": true
     },
     "build.gradle": {
       "filePath": "build.gradle",
-      "contentHash": "4606d4a10d5e72aac81c1ca1f7b57a7bb82ea3c43b51fcd8d7f2c20f7af22ad3",
+      "contentHash": "24df456e5259a378c4a54c7a70cfe7ea7de7e2f003e146d49c30eb1b519b63d5",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -55,7 +55,7 @@
     },
     "deploy.sh": {
       "filePath": "deploy.sh",
-      "contentHash": "3e3d8d7780c0e8e08b318fcf4cbe86fe3a40e8bf40097815d8cbdb1468163aa6",
+      "contentHash": "c44c9224f21d0407dc1cba9ef0d47c3f204c17a2a4d66d3eea837b49f31a0334",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -63,9 +63,29 @@
       "totalLines": 26,
       "hasStructuralAnalysis": true
     },
+    "gradle/wrapper/gradle-wrapper.jar": {
+      "filePath": "gradle/wrapper/gradle-wrapper.jar",
+      "contentHash": "757105e13c4b735e1cb96dfcdfbcd91cb6e244651205d920e6c5f61688821ec8",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 185,
+      "hasStructuralAnalysis": false
+    },
+    "gradle/wrapper/gradle-wrapper.properties": {
+      "filePath": "gradle/wrapper/gradle-wrapper.properties",
+      "contentHash": "ce6651f61cd5c8827ffa10f4ebc400d9363745b0de5616cc4fc8140627c6a943",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 10,
+      "hasStructuralAnalysis": false
+    },
     "gradlew": {
       "filePath": "gradlew",
-      "contentHash": "fb68debc1b1acf8ec55dc0d5e5495e1dedd0bd6b61f304bee61613eeb2bd9b92",
+      "contentHash": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -75,12 +95,12 @@
     },
     "gradlew.bat": {
       "filePath": "gradlew.bat",
-      "contentHash": "9ca26d733ada3a45f27b2151288f54e75c9f95b287d1f82ef942ec5cc2d4f006",
+      "contentHash": "f17917f8dbe61182b149273ee78090fec1197442c3f38276af907bfa5190db16",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 94,
+      "totalLines": 113,
       "hasStructuralAnalysis": false
     },
     "restart.sh": {
@@ -105,12 +125,12 @@
     },
     "scripts/crontab.txt": {
       "filePath": "scripts/crontab.txt",
-      "contentHash": "6423cd181dfbaeec02f46094ccfd7a2f5ad6f180c272d8316d6fbba154830196",
+      "contentHash": "0b19ea18aacd3b6f2d46d2987f7ad08275e604e7e77bdd95e3359425d15795bf",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 58,
+      "totalLines": 59,
       "hasStructuralAnalysis": false
     },
     "scripts/feeds/9to5mac.sh": {
@@ -245,12 +265,22 @@
     },
     "scripts/feeds/infoq-ai.sh": {
       "filePath": "scripts/feeds/infoq-ai.sh",
-      "contentHash": "2b9de1db0df1c18ea3c4b7d427bdd8ae839965b0111173d461367c35c056fd1f",
+      "contentHash": "0dba5cd31e7070b20753c8cb681455305d71b5699b80e4ca7cdf46f8832334f8",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 3,
+      "totalLines": 4,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/feeds/infoq-java.sh": {
+      "filePath": "scripts/feeds/infoq-java.sh",
+      "contentHash": "1a4829de6a17049929afaa3d918f07fcaa384a63415ebc63a6ea342a9471c3b9",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 4,
       "hasStructuralAnalysis": true
     },
     "scripts/feeds/langchain4j-docs.sh": {
@@ -401,6 +431,16 @@
       "imports": [],
       "exports": [],
       "totalLines": 35,
+      "hasStructuralAnalysis": true
+    },
+    "scripts/fetch-rss-articles.sh": {
+      "filePath": "scripts/fetch-rss-articles.sh",
+      "contentHash": "35d1da0ec80036233c25302d3eb10ed678e8b95e1baf5d4e6466091b31f8d105",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 67,
       "hasStructuralAnalysis": true
     },
     "scripts/fetch-rss.sh": {
@@ -990,7 +1030,7 @@
     },
     "src/main/java/com/lantz/ingest/parser/DocumentParser.java": {
       "filePath": "src/main/java/com/lantz/ingest/parser/DocumentParser.java",
-      "contentHash": "ff22904fef842185a30aee9c11c511beb424f8bdc17326474e9e5d25d9e4034f",
+      "contentHash": "43af5c3a2686693896f35ceca7b06bac833f90c059d646e50a338b19e446087a",
       "functions": [
         {
           "name": "DocumentParser",
@@ -1017,13 +1057,23 @@
           "lineCount": 4
         },
         {
+          "name": "allParts",
+          "params": [
+            "doc",
+            "selector"
+          ],
+          "returnType": "Element",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
           "name": "htmlToText",
           "params": [
             "file"
           ],
           "returnType": "String",
           "exported": false,
-          "lineCount": 37
+          "lineCount": 40
         }
       ],
       "classes": [
@@ -1033,16 +1083,18 @@
             "DocumentParser",
             "streamingReader",
             "isHtml",
+            "allParts",
             "htmlToText"
           ],
           "properties": [
             "MAX_HTML_BYTES",
             "CONTENT_SELECTORS",
+            "MULTI_PART_SELECTORS",
             "CHROME_SELECTOR",
             "BLOCK_TAGS"
           ],
           "exported": true,
-          "lineCount": 125
+          "lineCount": 158
         }
       ],
       "imports": [
@@ -1149,6 +1201,12 @@
           ]
         },
         {
+          "source": "org.jsoup.select.Elements",
+          "specifiers": [
+            "Elements"
+          ]
+        },
+        {
           "source": "org.jsoup.select.NodeVisitor",
           "specifiers": [
             "NodeVisitor"
@@ -1166,12 +1224,12 @@
         "streamingReader",
         "DocumentParser"
       ],
-      "totalLines": 153,
+      "totalLines": 187,
       "hasStructuralAnalysis": true
     },
     "src/main/java/com/lantz/ingest/service/FetchService.java": {
       "filePath": "src/main/java/com/lantz/ingest/service/FetchService.java",
-      "contentHash": "27aa45332b3b35297aa01dee7888b08d1d9d789f68a37efbe06fc01ede95aa68",
+      "contentHash": "c961f634b7c479df3e78f5b26e939885d4dc2d77e8a9068dbd0867eb9ab404a8",
       "functions": [
         {
           "name": "singleThreadLane",
@@ -1227,7 +1285,7 @@
           ],
           "returnType": "void",
           "exported": false,
-          "lineCount": 66
+          "lineCount": 67
         },
         {
           "name": "startProcess",
@@ -1286,7 +1344,7 @@
             "inFlight"
           ],
           "exported": true,
-          "lineCount": 223
+          "lineCount": 224
         }
       ],
       "imports": [
@@ -1312,6 +1370,12 @@
           "source": "java.io.InputStreamReader",
           "specifiers": [
             "InputStreamReader"
+          ]
+        },
+        {
+          "source": "java.nio.charset.StandardCharsets",
+          "specifiers": [
+            "StandardCharsets"
           ]
         },
         {
@@ -1430,7 +1494,7 @@
         "fetchAsync",
         "FetchService"
       ],
-      "totalLines": 264,
+      "totalLines": 266,
       "hasStructuralAnalysis": true
     },
     "src/main/java/com/lantz/ingest/service/IngestionService.java": {
@@ -3351,7 +3415,7 @@
     },
     "src/test/java/com/lantz/ingest/parser/DocumentParserTest.java": {
       "filePath": "src/test/java/com/lantz/ingest/parser/DocumentParserTest.java",
-      "contentHash": "b34580e125c8a385bee724bd5117ee7660645e5afbb5802fb366fc2fa70b1928",
+      "contentHash": "0de15a553a91657542d2f6f6a06fdf718b081aa48d537ba76df07c60e9078e0e",
       "functions": [
         {
           "name": "wikiPageKeepsTheArticleBodyAndDropsSiteChrome",
@@ -3359,6 +3423,20 @@
           "returnType": "void",
           "exported": false,
           "lineCount": 31
+        },
+        {
+          "name": "infoqPageKeepsOnlyTheArticleDataBody",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 23
+        },
+        {
+          "name": "infoqPodcastKeepsEveryArticleDataPartOnce",
+          "params": [],
+          "returnType": "void",
+          "exported": false,
+          "lineCount": 21
         },
         {
           "name": "pageWithoutAContentContainerFallsBackToTheBodyMinusNavigation",
@@ -3403,6 +3481,8 @@
           "name": "DocumentParserTest",
           "methods": [
             "wikiPageKeepsTheArticleBodyAndDropsSiteChrome",
+            "infoqPageKeepsOnlyTheArticleDataBody",
+            "infoqPodcastKeepsEveryArticleDataPartOnce",
             "pageWithoutAContentContainerFallsBackToTheBodyMinusNavigation",
             "wikiDumpMarkdownArticleIsReadAsPlainText",
             "read",
@@ -3413,7 +3493,7 @@
             "dir"
           ],
           "exported": false,
-          "lineCount": 119
+          "lineCount": 165
         }
       ],
       "imports": [
@@ -3467,7 +3547,7 @@
         }
       ],
       "exports": [],
-      "totalLines": 132,
+      "totalLines": 178,
       "hasStructuralAnalysis": true
     },
     "src/test/java/com/lantz/ingest/service/FetchServiceTest.java": {
