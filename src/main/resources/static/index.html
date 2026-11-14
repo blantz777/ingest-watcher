@@ -102,6 +102,11 @@
       color: #94a3b8;
     }
 
+    .access-alert {
+      display: none; margin: 0 0 1rem; padding: .75rem 1rem; border-radius: 8px;
+      background: #3b1414; color: #fecaca; border: 1px solid #b91c1c; font-size: .85rem;
+    }
+    .access-alert code { font-family: monospace; font-size: .8rem; word-break: break-all; }
     .summary .count { font-size: 1.4rem; font-weight: 700; color: #f1f5f9; display: block; }
     .summary .label { font-size: 0.75rem; color: #64748b; }
 
@@ -190,6 +195,8 @@
   <div class="subtitle">Document ingestion pipeline &mdash; Tika parser &rarr; AllMiniLM &rarr; Qdrant</div>
   <div class="last-checked"><span id="last-checked">Loading&hellip;</span><span id="up-since"></span></div>
 </header>
+
+<div class="access-alert" id="access-alert" role="alert"></div>
 
 <h2 class="section-title">Feed Sources &mdash; Last Run</h2>
 
@@ -476,8 +483,27 @@
       'Last checked: ' + new Date().toLocaleTimeString();
   }
 
+  // Staging write check (StagingAccessCheck, GET /ingest/access): a red banner when a fetch script
+  // couldn't write to staging at startup, e.g. macOS waiting for Full Disk Access after a JDK change.
+  async function loadAccess() {
+    const box = document.getElementById('access-alert');
+    try {
+      const data = await (await fetch('/ingest/access')).json();
+      const bad = (data.dirs || []).filter(d => d.state !== 'ok');
+      if (!data.checkedAt || bad.length === 0) { box.style.display = 'none'; return; }
+      const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      box.innerHTML = '<strong>Fetches can\u2019t write to staging.</strong> ' +
+        bad.map(d => `<div><code>${esc(d.dir)}</code>: ${esc(d.state)} \u2014 ${esc(d.detail)}</div>`).join('');
+      box.style.display = 'block';
+    } catch (e) {
+      box.style.display = 'none';
+    }
+  }
+
   loadFetchScripts().then(load);
+  loadAccess();
   setInterval(load, 30000);
+  setInterval(loadAccess, 60000);
   pollActivity();
 </script>
 </body>

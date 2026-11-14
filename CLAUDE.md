@@ -74,8 +74,10 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.sweep-interval-minutes` | `15` | Catch-up sweep period; `0` disables (see "How files get ingested") |
 | `ingest.unwatched-dirs` | the dump wikis + `arrowverse` | Sources that get no file watch (still scanned, swept and ingested after a fetch). Keeps ~1.1M wiki files out of the macOS watch service's 2s poll |
 | `fetch.long-running-sources` | the HTTrack mirrors | Sources on the separate long-running fetch lane. **A new HTTrack mirror source must be added here** or it will share (and block) the RSS lane |
-| `fetch.timeout-seconds` | `1800` | Kill a quick-lane fetch (RSS curl) that runs longer than this |
+| `fetch.timeout-seconds` | `600` | Kill a quick-lane fetch (RSS curl, InfoQ articles) that runs longer than this. Was 1800, which let one hung script hold the lane for half an hour |
 | `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
+| `ingest.access-check.dirs` | `~/ingest/staging,~/ingest/wikidump` | Folders `StagingAccessCheck` writes a test file into from a child process at startup |
+| `ingest.access-check.timeout-seconds` | `15` | A test write that takes longer is reported as `blocked` (macOS waiting for permission) |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
 | `qdrant.collection` | `documents_v2` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection |
 
@@ -146,6 +148,28 @@ at the start path — unresolved, no per-source directory is watched and the sta
 nothing, while manual runs (which start one level down) still work. If the drive is not mounted,
 startup fails with a clear "dangling symlink or unmounted volume" error and launchd's `KeepAlive`
 retries every 30s.
+
+### After a JDK change on mini3: Full Disk Access
+
+The staging and wikidump folders are on an external drive, and macOS lets a process touch files
+there only after the user allows it, per program: the permission belongs to the `java` binary
+that runs ingest-watcher (and covers the fetch scripts it starts). `run.sh` calls `/usr/bin/java`,
+which picks the **newest JDK installed** in `/Library/Java/JavaVirtualMachines`, so installing a
+JDK changes the binary and the permission is gone. A normal deploy (a new jar) keeps it.
+
+Without it, every fetch script blocks on a permission prompt nobody answers. That happened
+2026-11-12 → 11-14: after the move to Corretto 27, all 52 fetches hung until the timeout killed
+them, and no feed updated for two days.
+
+- **Fix:** on mini3's screen, System Settings → Privacy & Security → Full Disk Access → **+** →
+  the new binary (e.g. `/Library/Java/JavaVirtualMachines/amazon-corretto-27.jdk/Contents/Home/bin/java`;
+  Cmd-Shift-G to type the path), then restart ingest-watcher. Updates from the same vendor likely
+  keep the permission (macOS matches the code signature); a different vendor never does.
+- **Detection:** `StagingAccessCheck` writes a test file into each `ingest.access-check.dirs`
+  folder from a child process at startup. A write that doesn't finish in 15 s is `blocked`, with
+  the binary to grant named in the log (ERROR), on `GET /ingest/access`, and in a red banner on the
+  dashboard. `restart.sh` (and so `deploy.sh`) waits for the result and exits 1 if a folder isn't
+  writable.
 
 ### Fetch lanes
 
@@ -315,6 +339,8 @@ src/main/java/com/lantz/ingest/
 │                                    text-hash lookup
 ├── status/
 │   ├── IngestActivityTracker.java   Thread-safe active-file + active-fetch state + log
+│   ├── StagingAccessCheck.java      Startup write check of the staging folders from a child
+│   │                                process (macOS permission after a JDK change); /ingest/access
 │   ├── IngestStatusController.java  REST endpoints: /ingest/status, /ingest/activity,
 │   │                                /ingest/fetch-scripts, /ingest/fetch/{source},
 │   │                                /ingest/run/{source}
@@ -333,6 +359,7 @@ src/main/java/com/lantz/ingest/
 | `/` | GET | Dashboard UI |
 | `/ingest/status` | GET | Map of source → last_run timestamp |
 | `/ingest/activity` | GET | Active file, active fetch, recent log |
+| `/ingest/access` | GET | Startup staging write check: `{checkedAt, ok, java, dirs[{dir, state, detail}]}` (`state`: ok / blocked / failed) |
 | `/ingest/fetch-scripts` | GET | List of sources with a feed script |
 | `/ingest/fetch/{source}` | POST | Trigger fetch for a source (async) |
 | `/ingest/run/{source}` | POST | Re-ingest all staged files for a source |

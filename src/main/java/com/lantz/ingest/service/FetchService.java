@@ -96,7 +96,7 @@ public class FetchService {
                   + "qdrant-doc,spring-ai-docs,memory-alpha,wookieepedia,arrowverse,"
                   + "marvel-database,imdb}")
           String longRunningSources,
-      @Value("${fetch.timeout-seconds:1800}") long quickTimeoutSeconds,
+      @Value("${fetch.timeout-seconds:600}") long quickTimeoutSeconds,
       @Value("${fetch.long-timeout-seconds:259200}") long longTimeoutSeconds) {
     this.scriptDir = Path.of(scriptDir);
     this.tracker = tracker;
