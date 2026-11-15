@@ -12,10 +12,11 @@ drift between the two embedding models is a real (if unlikely) risk of producing
 longer comparable in the shared collection.
 
 The Qdrant contract itself (payload keys, 384-dim cosine collection settings, the embedding model
-and the 2048/256 splitter) comes from `~/git/ai/rag-common` (`com.lantz:rag-common:1.0.0`), which
+and the 2048/256 splitter) comes from `~/git/ai/rag-common` (`com.lantz:rag-common:1.0.1-SNAPSHOT`), which
 Ai-router reads with too; change it there so writer and reader cannot drift. Inside the composite
 build (`~/git/ai/cluster-build`) rag-common is substituted from source; a standalone build here
-resolves it from `~/.m2` (`./gradlew publishLibraries` in cluster-build).
+resolves the snapshot from the `ai` org's Maven registry on Forgejo (CI publishes it after a passing
+push to rag-common's master; credentials in `~/.gradle/gradle.properties`).
 
 Pins in `build.gradle`: Logback forced to 1.5.34; DJL (`ai.djl:api`, tokenizers) forced to 0.28.0
 because later releases dropped the osx-x86_64 native tokenizers mini3 needs.

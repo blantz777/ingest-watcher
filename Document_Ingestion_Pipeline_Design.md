@@ -196,7 +196,7 @@ A lightweight Spring Boot application (`~/git/ai/ingest-watcher`) that watches t
 ```groovy
 // dependencyManagement { imports { mavenBom 'dev.langchain4j:langchain4j-bom:1.23.0' } }
 implementation 'dev.langchain4j:langchain4j'
-implementation 'com.lantz:rag-common:1.0.0'   // embedding model + splitter + Qdrant contract
+implementation 'com.lantz:rag-common:1.0.1-SNAPSHOT'   // embedding model + splitter + Qdrant contract
 implementation 'dev.langchain4j:langchain4j-qdrant'
 implementation 'org.apache.tika:tika-core:2.9.2'
 implementation 'org.apache.tika:tika-parsers-standard-package:2.9.2'
