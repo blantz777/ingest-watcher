@@ -1,0 +1,31 @@
+# Forgejo Actions: deploy this service by hand (Actions tab → deploy → Run workflow). The same file
+# is in each deployable repo (Ai-router, git-agent, spock, mealie-helper, ingest-watcher) as
+# .forgejo/workflows/deploy.yml; this copy in cluster-build/ops/ci is the original (README.md here).
+# ci-deploy.sh runs the repo's deploy.sh from CI's own copy of the cluster at the chosen commit.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy, rollback (to the previous release) or list (the releases kept)"
+        type: choice
+        options: [deploy, rollback, list]
+        default: deploy
+      force:
+        description: "Router or git-agent: restart even while git-agent has a tool run in flight"
+        type: boolean
+        default: false
+
+jobs:
+  deploy:
+    runs-on: defiant
+    timeout-minutes: 60
+    steps:
+      - name: deploy
+        run: >-
+          ~/git/ai/cluster-build/ops/ci/ci-deploy.sh
+          "${{ github.event.repository.name }}"
+          "${{ github.sha }}"
+          "${{ inputs.action }}"
+          "${{ inputs.force }}"
