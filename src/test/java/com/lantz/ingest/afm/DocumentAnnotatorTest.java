@@ -1,0 +1,144 @@
+package com.lantz.ingest.afm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.lantz.ingest.afm.DocumentAnnotator.Annotation;
+import com.lantz.rag.RagContract;
+import dev.langchain4j.data.document.Metadata;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class DocumentAnnotatorTest {
+
+  private final RouterAppleClient client = mock(RouterAppleClient.class);
+
+  private DocumentAnnotator annotator(boolean enabled, long intervalMs) {
+    return new DocumentAnnotator(client, enabled, " memory-alpha , ,wookieepedia", intervalMs);
+  }
+
+  private void answers(String summary, String keywords) {
+    when(client.ask(startsWith("Summarize"))).thenReturn(Optional.ofNullable(summary));
+    when(client.ask(startsWith("Which proper names"))).thenReturn(Optional.ofNullable(keywords));
+  }
+
+  @Test
+  void asksForASummaryAndKeywordsAndTidiesBoth() {
+    answers("**Summary:** \"Dorma is an Atlantean\nloved by Namor.\"", "Keywords: Namor, Dorma");
+
+    Annotation a = annotator(true, 0).annotate("npr", "Dorma was an Atlantean...");
+
+    assertThat(a)
+        .isEqualTo(new Annotation("Dorma is an Atlantean loved by Namor.", "Namor, Dorma"));
+  }
+
+  @Test
+  void sendsThePassageAfterThePromptCappedInLength() {
+    List<String> prompts = new ArrayList<>();
+    when(client.ask(any()))
+        .thenAnswer(
+            inv -> {
+              prompts.add(inv.getArgument(0));
+              return Optional.of("x");
+            });
+
+    annotator(true, 0).annotate("npr", "y".repeat(DocumentAnnotator.MAX_PASSAGE_CHARS + 50));
+
+    assertThat(prompts)
+        .containsExactly(
+            DocumentAnnotator.SUMMARY_PROMPT + "y".repeat(DocumentAnnotator.MAX_PASSAGE_CHARS),
+            DocumentAnnotator.KEYWORDS_PROMPT + "y".repeat(DocumentAnnotator.MAX_PASSAGE_CHARS));
+  }
+
+  @Test
+  void aFailedOrEmptyAnswerLeavesThatFieldOut() {
+    answers(null, "**");
+    assertThat(annotator(true, 0).annotate("npr", "text")).isEqualTo(Annotation.NONE);
+
+    answers("A summary.", null);
+    assertThat(annotator(true, 0).annotate("npr", "text"))
+        .isEqualTo(new Annotation("A summary.", null));
+
+    answers(null, "fox");
+    assertThat(annotator(true, 0).annotate("npr", "text")).isEqualTo(new Annotation(null, "fox"));
+  }
+
+  @Test
+  void neverAsksWhenOffForExcludedSourcesOrForABlankPassage() {
+    assertThat(annotator(false, 0).annotate("npr", "text")).isEqualTo(Annotation.NONE);
+    assertThat(annotator(true, 0).annotate("wookieepedia", "text")).isEqualTo(Annotation.NONE);
+    assertThat(annotator(true, 0).annotate("memory-alpha", "text")).isEqualTo(Annotation.NONE);
+    assertThat(annotator(true, 0).annotate("npr", "  \n")).isEqualTo(Annotation.NONE);
+    assertThat(DocumentAnnotator.disabled().annotate("npr", "text")).isEqualTo(Annotation.NONE);
+    verify(client, never()).ask(any());
+  }
+
+  @Test
+  void callsStartAtLeastTheMinimumIntervalApart() {
+    answers("A.", "b");
+    DocumentAnnotator paced = annotator(true, 60);
+
+    long start = System.nanoTime();
+    paced.annotate("npr", "one");
+    paced.annotate("npr", "two");
+    long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+    // Four calls, three gaps of at least 60 ms.
+    assertThat(elapsedMs).isGreaterThanOrEqualTo(180);
+    verify(client, times(4)).ask(any());
+  }
+
+  @Test
+  void anInterruptedWaitGivesUpWaitingAndKeepsTheInterrupt() {
+    answers("A.", "b");
+    DocumentAnnotator paced = annotator(true, 60_000);
+    Thread.currentThread().interrupt();
+    try {
+      // The first call never waits; the second one would wait a minute but is interrupted.
+      assertThat(paced.annotate("npr", "one")).isEqualTo(new Annotation("A.", "b"));
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void cleanSummaryStripsLabelsQuotesAndLongTails() {
+    assertThat(DocumentAnnotator.cleanSummary("About: The MG9 launcher."))
+        .isEqualTo("The MG9 launcher.");
+    assertThat(DocumentAnnotator.cleanSummary("“Quoted.”")).isEqualTo("Quoted.");
+    assertThat(DocumentAnnotator.cleanSummary("  ** **  ")).isNull();
+    assertThat(DocumentAnnotator.cleanSummary("w ".repeat(400)))
+        .hasSizeLessThanOrEqualTo(DocumentAnnotator.MAX_SUMMARY_CHARS);
+  }
+
+  @Test
+  void cleanKeywordsSplitsDedupesAndCaps() {
+    assertThat(DocumentAnnotator.cleanKeywords("- Namor\n- Krang\n1. Dorma; namor, \"Atlantis\""))
+        .isEqualTo("Namor, Krang, Dorma, Atlantis");
+    assertThat(DocumentAnnotator.cleanKeywords("a, b, c, d, e, f, g, h"))
+        .isEqualTo("a, b, c, d, e, f");
+    assertThat(DocumentAnnotator.cleanKeywords("3M, 1984, " + "x".repeat(61)))
+        .isEqualTo("3M, 1984");
+    assertThat(DocumentAnnotator.cleanKeywords("Terms: , ,")).isNull();
+  }
+
+  @Test
+  void annotationAddsOnlyThePresentFields() {
+    Metadata both = new Annotation("S.", "k").addTo(new Metadata());
+    assertThat(both.getString(RagContract.SUMMARY)).isEqualTo("S.");
+    assertThat(both.getString(RagContract.KEYWORDS)).isEqualTo("k");
+
+    Metadata none = Annotation.NONE.addTo(new Metadata().put("x", "y"));
+    assertThat(none.containsKey(RagContract.SUMMARY)).isFalse();
+    assertThat(none.containsKey(RagContract.KEYWORDS)).isFalse();
+  }
+}

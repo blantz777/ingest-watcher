@@ -1,5 +1,7 @@
 package com.lantz.ingest.service;
 
+import com.lantz.ingest.afm.DocumentAnnotator;
+import com.lantz.ingest.afm.DocumentAnnotator.Annotation;
 import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.parser.DocumentParser;
 import com.lantz.ingest.status.IngestActivityTracker;
@@ -61,6 +63,7 @@ public class IngestionService {
   private final ChunkStore store;
   private final Path stagingRoot;
   private final DocumentSplitter splitter;
+  private final DocumentAnnotator annotator;
 
   private final Counter filesIngested;
   private final Counter filesSkipped;
@@ -77,6 +80,7 @@ public class IngestionService {
    * @param tracker activity tracker updated as ingests start and finish
    * @param meterRegistry registry used to create the ingest counters and embedding timer
    * @param store Qdrant chunk store
+   * @param annotator writes each new or changed document's optional summary and keywords
    * @param stagingDir staging root, bound from {@code ingest.staging-dir}; document paths are
    *     recorded relative to it
    */
@@ -87,6 +91,7 @@ public class IngestionService {
       IngestActivityTracker tracker,
       MeterRegistry meterRegistry,
       ChunkStore store,
+      DocumentAnnotator annotator,
       @Value("${ingest.staging-dir}") String stagingDir) {
     this(
         parser,
@@ -95,7 +100,28 @@ public class IngestionService {
         meterRegistry,
         RagModels.embeddingModel(),
         store,
+        annotator,
         Path.of(stagingDir));
+  }
+
+  /** Creates the service without summaries and keywords. Used by tests. */
+  IngestionService(
+      DocumentParser parser,
+      ChangeDetector changeDetector,
+      IngestActivityTracker tracker,
+      MeterRegistry meterRegistry,
+      EmbeddingModel embeddingModel,
+      ChunkStore store,
+      Path stagingDir) {
+    this(
+        parser,
+        changeDetector,
+        tracker,
+        meterRegistry,
+        embeddingModel,
+        store,
+        DocumentAnnotator.disabled(),
+        stagingDir);
   }
 
   /**
@@ -109,8 +135,10 @@ public class IngestionService {
       MeterRegistry meterRegistry,
       EmbeddingModel embeddingModel,
       ChunkStore store,
+      DocumentAnnotator annotator,
       Path stagingDir) {
     this.parser = parser;
+    this.annotator = annotator;
     this.changeDetector = changeDetector;
     this.tracker = tracker;
     this.embeddingModel = embeddingModel;
@@ -247,6 +275,8 @@ public class IngestionService {
     Set<String> seenInFile = new HashSet<>();
     String version = check.hash() == null ? "" : check.hash();
     List<String> writtenIds = new ArrayList<>();
+    // The document's summary and keywords, from its first chunk, copied to every chunk.
+    Annotation annotation = null;
     try (Reader reader = parser.streamingReader(file)) {
       // The new version is written beside the previous one (ids include the content hash); the
       // previous one is deleted once this version is complete, below.
@@ -281,6 +311,9 @@ public class IngestionService {
           texts.add(seg.text());
           indexes.add(index);
         }
+        if (annotation == null && !texts.isEmpty()) {
+          annotation = annotator.annotate(source, texts.get(0));
+        }
         Set<String> stored = store.existingTextHashes(hashes, path);
         List<String> keepIds = new ArrayList<>();
         List<TextSegment> segments = new ArrayList<>();
@@ -291,14 +324,15 @@ public class IngestionService {
           segments.add(
               TextSegment.from(
                   texts.get(k),
-                  new Metadata()
-                      .put(RagContract.SOURCE, source)
-                      .put(RagContract.PATH, path)
-                      .put(RagContract.FILE, fileName)
-                      .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
-                      .put(RagContract.TEXT_HASH, hashes.get(k))
-                      .put(RagContract.CHUNK_INDEX, indexes.get(k))
-                      .put(RagContract.INGESTED_AT, now)));
+                  annotation.addTo(
+                      new Metadata()
+                          .put(RagContract.SOURCE, source)
+                          .put(RagContract.PATH, path)
+                          .put(RagContract.FILE, fileName)
+                          .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
+                          .put(RagContract.TEXT_HASH, hashes.get(k))
+                          .put(RagContract.CHUNK_INDEX, indexes.get(k))
+                          .put(RagContract.INGESTED_AT, now))));
         }
         segmentsDeduplicated.increment(ids.size() - segments.size());
         if (segments.isEmpty()) continue;

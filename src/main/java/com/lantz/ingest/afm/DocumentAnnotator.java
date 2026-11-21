@@ -1,0 +1,231 @@
+package com.lantz.ingest.afm;
+
+import com.lantz.rag.RagContract;
+import dev.langchain4j.data.document.Metadata;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * Writes a one-sentence summary and up to six keywords for a document with Apple's on-device model
+ * (ingest-watcher#1), for the optional {@link RagContract#SUMMARY} and {@link RagContract#KEYWORDS}
+ * payload keys. It runs once per new or changed document, on the document's first chunk, and the
+ * result is copied to every chunk: a per-chunk backfill of the whole collection would take weeks at
+ * ~2.3 s a chunk.
+ *
+ * <p>Off by default ({@code ingest.afm.enabled}). The big wiki mirrors are skipped ({@code
+ * ingest.afm.excluded-sources}): their post-fetch ingests change thousands of files at once. Calls
+ * start at least {@code ingest.afm.min-interval-ms} apart, so a burst of changed files can't flood
+ * the router's Apple backends. Any failure leaves the field out; ingest never waits on it beyond
+ * one timeout and never fails because of it.
+ *
+ * <p>The prompts are plain text, not guided generation: {@code fm serve} doesn't reliably honor
+ * {@code max_tokens} with a JSON schema, and a runaway answer took minutes (spock#2). They were
+ * measured on 30 random chunks of {@code documents_v2} (accurate on 29 and 30 of 30).
+ */
+@Component
+public class DocumentAnnotator {
+
+  private static final Logger log = LoggerFactory.getLogger(DocumentAnnotator.class);
+
+  /** A summary and keywords for one document; either may be {@code null} (left out). */
+  public record Annotation(String summary, String keywords) {
+
+    /** No fields: the writer is off, skipped the source, or the model gave nothing. */
+    public static final Annotation NONE = new Annotation(null, null);
+
+    /**
+     * Adds the fields that are present to a chunk's metadata.
+     *
+     * @param metadata the chunk's metadata
+     * @return the same metadata
+     */
+    public Metadata addTo(final Metadata metadata) {
+      if (summary != null) metadata.put(RagContract.SUMMARY, summary);
+      if (keywords != null) metadata.put(RagContract.KEYWORDS, keywords);
+      return metadata;
+    }
+  }
+
+  static final String SUMMARY_PROMPT =
+      "Summarize this passage in one sentence of at most 25 words, naming who or what it is"
+          + " about. Answer with the sentence only.\n\nPassage:\n";
+
+  static final String KEYWORDS_PROMPT =
+      "Which proper names and key terms does this passage mention? Answer with at most 6 of"
+          + " them, separated by commas, and nothing else.\n\nPassage:\n";
+
+  /** About 1,900 tokens at 3.2 characters a token: with the prompt and reply, inside 4K. */
+  static final int MAX_PASSAGE_CHARS = 6000;
+
+  static final int MAX_SUMMARY_CHARS = 300;
+  static final int MAX_KEYWORDS = 6;
+  static final int MAX_KEYWORD_CHARS = 60;
+
+  private static final Pattern SUMMARY_LABEL =
+      Pattern.compile(
+          "^(?:about|summary|one-sentence summary|sentence)\\s*:\\s*", Pattern.CASE_INSENSITIVE);
+  private static final Pattern KEYWORDS_LABEL =
+      Pattern.compile("^(?:keywords|key terms|terms|names)\\s*:\\s*", Pattern.CASE_INSENSITIVE);
+  private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+  private static final String QUOTES = "\"'“”‘’`";
+  private static final String BULLETS = "-*•·0123456789. ";
+
+  private final RouterAppleClient client;
+  private final boolean enabled;
+  private final Set<String> excludedSources;
+  private final long minIntervalNanos;
+  private final ReentrantLock paceLock = new ReentrantLock();
+  private long lastCallNanos;
+  private boolean called;
+
+  /**
+   * Creates the annotator.
+   *
+   * @param client the router client
+   * @param enabled whether to annotate at all ({@code ingest.afm.enabled})
+   * @param excludedSources sources (top-level staging folders) never annotated ({@code
+   *     ingest.afm.excluded-sources})
+   * @param minIntervalMs least time between the starts of two calls ({@code
+   *     ingest.afm.min-interval-ms})
+   */
+  @Autowired
+  public DocumentAnnotator(
+      final RouterAppleClient client,
+      @Value("${ingest.afm.enabled:false}") final boolean enabled,
+      @Value("${ingest.afm.excluded-sources:}") final String excludedSources,
+      @Value("${ingest.afm.min-interval-ms:500}") final long minIntervalMs) {
+    this.client = client;
+    this.enabled = enabled;
+    this.excludedSources =
+        Arrays.stream(excludedSources.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .collect(Collectors.toUnmodifiableSet());
+    this.minIntervalNanos = minIntervalMs * 1_000_000L;
+  }
+
+  /**
+   * An annotator that never calls the model (tests, and callers built without one).
+   *
+   * @return a disabled annotator
+   */
+  public static DocumentAnnotator disabled() {
+    return new DocumentAnnotator(null, false, "", 0);
+  }
+
+  /**
+   * Summarizes a document from its first chunk.
+   *
+   * @param source the document's source (top-level staging folder)
+   * @param passage the document's first chunk
+   * @return the fields the model gave, or {@link Annotation#NONE}
+   */
+  public Annotation annotate(final String source, final String passage) {
+    if (!enabled || excludedSources.contains(source) || passage.isBlank()) {
+      return Annotation.NONE;
+    }
+    final String text =
+        passage.length() > MAX_PASSAGE_CHARS ? passage.substring(0, MAX_PASSAGE_CHARS) : passage;
+    final String summary = ask(SUMMARY_PROMPT + text, DocumentAnnotator::cleanSummary);
+    final String keywords = ask(KEYWORDS_PROMPT + text, DocumentAnnotator::cleanKeywords);
+    if (summary == null || keywords == null) {
+      log.debug(
+          "DocumentAnnotator: {} -- summary {}, keywords {}",
+          source,
+          summary == null ? "none" : "ok",
+          keywords == null ? "none" : "ok");
+    }
+    return new Annotation(summary, keywords);
+  }
+
+  private String ask(final String prompt, final java.util.function.UnaryOperator<String> clean) {
+    pace();
+    return client.ask(prompt).map(clean).orElse(null);
+  }
+
+  /** Waits until at least the minimum interval has passed since the previous call started. */
+  private void pace() {
+    paceLock.lock();
+    try {
+      long now = System.nanoTime();
+      if (called) {
+        final long waitNanos = lastCallNanos + minIntervalNanos - now;
+        if (waitNanos > 0) {
+          try {
+            Thread.sleep(Math.ceilDiv(waitNanos, 1_000_000L));
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+          now = System.nanoTime();
+        }
+      }
+      called = true;
+      lastCallNanos = now;
+    } finally {
+      paceLock.unlock();
+    }
+  }
+
+  /**
+   * Tidies a summary: one line, no Markdown bold, no "Summary:" label or surrounding quotes, at
+   * most {@value #MAX_SUMMARY_CHARS} characters.
+   *
+   * @param raw the model's answer
+   * @return the sentence, or {@code null} when nothing is left
+   */
+  static String cleanSummary(final String raw) {
+    String s = WHITESPACE.matcher(raw.replace("**", "")).replaceAll(" ").strip();
+    s = stripQuotes(SUMMARY_LABEL.matcher(s).replaceFirst(""));
+    if (s.length() > MAX_SUMMARY_CHARS) s = s.substring(0, MAX_SUMMARY_CHARS).strip();
+    return s.isEmpty() ? null : s;
+  }
+
+  /**
+   * Tidies keywords: split on commas or lines, labels, bullets and quotes removed, duplicates
+   * (ignoring case) and overlong terms dropped, at most {@value #MAX_KEYWORDS}, joined with ", ".
+   *
+   * @param raw the model's answer
+   * @return the keywords, or {@code null} when none are left
+   */
+  static String cleanKeywords(final String raw) {
+    final String s = KEYWORDS_LABEL.matcher(raw.replace("**", "").strip()).replaceFirst("");
+    final Map<String, String> terms = new LinkedHashMap<>();
+    for (String part : s.split("[,;\\n]")) {
+      final String term =
+          stripQuotes(stripLeading(WHITESPACE.matcher(part).replaceAll(" ").strip()));
+      if (!term.isEmpty() && term.length() <= MAX_KEYWORD_CHARS) {
+        terms.putIfAbsent(term.toLowerCase(Locale.ROOT), term);
+      }
+    }
+    return terms.isEmpty()
+        ? null
+        : terms.values().stream().limit(MAX_KEYWORDS).collect(Collectors.joining(", "));
+  }
+
+  // List markers the model sometimes adds: "- Namor", "1. Namor".
+  private static String stripLeading(final String s) {
+    int i = 0;
+    while (i < s.length() && BULLETS.indexOf(s.charAt(i)) >= 0) i++;
+    // Keep terms that are only digits or start with a number that is part of the name ("3M").
+    return i < s.length() && (i == 0 || s.charAt(i - 1) == ' ') ? s.substring(i) : s;
+  }
+
+  private static String stripQuotes(final String s) {
+    int start = 0;
+    int end = s.length();
+    while (start < end && QUOTES.indexOf(s.charAt(start)) >= 0) start++;
+    while (end > start && QUOTES.indexOf(s.charAt(end - 1)) >= 0) end--;
+    return s.substring(start, end).strip();
+  }
+}

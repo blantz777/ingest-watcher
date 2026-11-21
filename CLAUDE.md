@@ -79,6 +79,10 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
 | `ingest.access-check.dirs` | `~/ingest/staging,~/ingest/wikidump` | Folders `StagingAccessCheck` writes a test file into from a child process at startup |
 | `ingest.access-check.timeout-seconds` | `15` | A test write that takes longer is reported as `blocked` (macOS waiting for permission) |
+| `ingest.afm.enabled` | `false` | Write a one-sentence `summary` and up to six `keywords` (rag-common payload keys) per new or changed document (see "Summaries and keywords") |
+| `ingest.afm.url` / `ingest.afm.model` | `cluster.router.url` / `apple` | Where to ask: the router's `apple` alias (mini3 has no on-device model) |
+| `ingest.afm.excluded-sources` | the dump wikis + `arrowverse` | Sources never annotated (thousands of changed files per fetch) |
+| `ingest.afm.min-interval-ms` / `ingest.afm.timeout-seconds` | `500` / `30` | Least time between two calls' starts; longest wait for one answer |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
 | `qdrant.collection` | `documents_v2` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection |
 
@@ -320,11 +324,31 @@ Reinstall on the server:
 crontab ~/ingest/scripts/crontab.txt
 ```
 
+## Summaries and keywords (Apple's on-device model, off by default)
+
+With `ingest.afm.enabled=true`, `DocumentAnnotator` asks the router's `apple` model two plain-text
+questions about each new or changed document's first chunk: a one-sentence summary (at most 25
+words, naming who or what it is about) and up to six proper names and key terms. The answers are
+tidied (no `**`, "Summary:" labels or quotes) and written to every chunk of that document as
+`summary` and `keywords` (rag-common's `RagContract`). Plain text, not `--schema`: `fm serve`
+doesn't reliably honor `max_tokens` with guided generation (spock#2).
+
+- **Cost:** ~1.1 s a question, so ~2.3 s a document, on the ingest thread. Hence per document, not
+  per chunk, and the big wiki sources excluded. A backfill of `documents_v2` (971K chunks) per chunk
+  would take weeks; nothing backfills.
+- **Failure:** any failure (router or Apple backend down, refusal, timeout, empty answer) leaves
+  that field out. Ingest never fails or retries because of it.
+- **Reader:** nothing reads the fields yet. A router experiment (keyword filter or snippets) is
+  what decides whether they pay off (ingest-watcher#1).
+
 ## Source layout
 
 ```
 src/main/java/com/lantz/ingest/
 ├── IngestWatcherApplication.java
+├── afm/
+│   ├── DocumentAnnotator.java       Summary + keywords per document (off by default), paced
+│   └── RouterAppleClient.java       One plain-text question to the router's `apple` alias
 ├── hash/
 │   └── ChangeDetector.java          SHA-256 sidecar (check → ingest → commit); skips unchanged files
 ├── parser/

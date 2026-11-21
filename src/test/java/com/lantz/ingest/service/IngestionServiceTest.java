@@ -15,10 +15,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.lantz.ingest.afm.DocumentAnnotator;
+import com.lantz.ingest.afm.DocumentAnnotator.Annotation;
 import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.parser.DocumentParser;
 import com.lantz.ingest.status.IngestActivityTracker;
 import com.lantz.ingest.store.ChunkStore;
+import com.lantz.rag.RagContract;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -211,6 +214,50 @@ class IngestionServiceTest {
   }
 
   @Test
+  void everyChunkOfADocumentGetsTheSummaryAndKeywordsOfItsFirstChunk() throws Exception {
+    DocumentAnnotator annotator = mock(DocumentAnnotator.class);
+    when(annotator.annotate(eq("npr"), any()))
+        .thenReturn(new Annotation("A fox jumps over a dog.", "fox, dog"));
+    IngestionService annotating =
+        new IngestionService(
+            new DocumentParser(),
+            new ChangeDetector(),
+            new IngestActivityTracker(),
+            registry,
+            mockModel(),
+            store,
+            annotator,
+            dir);
+    Path f = source.resolve("long.txt");
+    // Distinct sentences, so the chunks don't dedupe to one: several chunks, one annotation.
+    Files.writeString(
+        f,
+        java.util.stream.IntStream.range(0, 400)
+            .mapToObj("Sentence %d about the fox and the dog. "::formatted)
+            .collect(java.util.stream.Collectors.joining()));
+    List<TextSegment> written = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              written.addAll(inv.getArgument(2));
+              return null;
+            })
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
+
+    annotating.ingest(f, "watcher");
+
+    verify(annotator, times(1)).annotate(eq("npr"), any());
+    assertThat(written).hasSizeGreaterThan(1);
+    assertThat(written)
+        .allSatisfy(
+            seg -> {
+              assertThat(seg.metadata().getString(RagContract.SUMMARY))
+                  .isEqualTo("A fox jumps over a dog.");
+              assertThat(seg.metadata().getString(RagContract.KEYWORDS)).isEqualTo("fox, dog");
+            });
+  }
+
+  @Test
   void chunksAlreadyStoredForAnotherDocumentAreNotWrittenAgain() throws Exception {
     Path f = prose("feed.xml.txt");
     when(store.existingTextHashes(anyCollection(), eq("npr/feed.xml.txt")))
@@ -330,6 +377,7 @@ class IngestionServiceTest {
             new IngestActivityTracker(),
             registry,
             store,
+            com.lantz.ingest.afm.DocumentAnnotator.disabled(),
             dir.toString());
 
     prod.ensureCollection();
