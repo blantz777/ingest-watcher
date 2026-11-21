@@ -132,6 +132,29 @@ class DocumentAnnotatorTest {
   }
 
   @Test
+  void theAnswersClosingPeriodIsDroppedButAbbreviationsKeepTheirs() {
+    assertThat(
+            DocumentAnnotator.cleanKeywords(
+                "Jonathan Rinderknecht, Palisades Fire, U.N., Senate, Cambridge Dictionary."))
+        .isEqualTo("Jonathan Rinderknecht, Palisades Fire, U.N., Senate, Cambridge Dictionary");
+    assertThat(DocumentAnnotator.cleanKeywords("Washington D.C.")).isEqualTo("Washington D.C.");
+    assertThat(DocumentAnnotator.cleanKeywords(".")).isNull();
+  }
+
+  @Test
+  void headlineLabelsTheSentenceRepeatsAreDroppedOthersKept() {
+    assertThat(
+            DocumentAnnotator.cleanSummary(
+                "U.N. talks: Killer robots: U.N. talks fall short of hopes for binding rules."))
+        .isEqualTo("Killer robots: U.N. talks fall short of hopes for binding rules.");
+    assertThat(DocumentAnnotator.cleanSummary("Star Wars: The Kessel Run was a smuggling route."))
+        .isEqualTo("Star Wars: The Kessel Run was a smuggling route.");
+    assertThat(DocumentAnnotator.cleanSummary("Fox: the fox: the fox jumps."))
+        .isEqualTo("the fox jumps.");
+    assertThat(DocumentAnnotator.cleanSummary("No label here.")).isEqualTo("No label here.");
+  }
+
+  @Test
   void annotationAddsOnlyThePresentFields() {
     Metadata both = new Annotation("S.", "k").addTo(new Metadata());
     assertThat(both.getString(RagContract.SUMMARY)).isEqualTo("S.");

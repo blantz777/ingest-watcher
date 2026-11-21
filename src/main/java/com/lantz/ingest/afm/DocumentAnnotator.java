@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -77,6 +78,7 @@ public class DocumentAnnotator {
           "^(?:about|summary|one-sentence summary|sentence)\\s*:\\s*", Pattern.CASE_INSENSITIVE);
   private static final Pattern KEYWORDS_LABEL =
       Pattern.compile("^(?:keywords|key terms|terms|names)\\s*:\\s*", Pattern.CASE_INSENSITIVE);
+  private static final Pattern HEADLINE_LABEL = Pattern.compile("^([^:]{1,40}):\\s+");
   private static final Pattern WHITESPACE = Pattern.compile("\\s+");
   private static final String QUOTES = "\"'“”‘’`";
   private static final String BULLETS = "-*•·0123456789. ";
@@ -186,7 +188,7 @@ public class DocumentAnnotator {
    */
   static String cleanSummary(final String raw) {
     String s = WHITESPACE.matcher(raw.replace("**", "")).replaceAll(" ").strip();
-    s = stripQuotes(SUMMARY_LABEL.matcher(s).replaceFirst(""));
+    s = stripQuotes(stripEchoedHeadlines(SUMMARY_LABEL.matcher(s).replaceFirst("")));
     if (s.length() > MAX_SUMMARY_CHARS) s = s.substring(0, MAX_SUMMARY_CHARS).strip();
     return s.isEmpty() ? null : s;
   }
@@ -203,7 +205,8 @@ public class DocumentAnnotator {
     final Map<String, String> terms = new LinkedHashMap<>();
     for (String part : s.split("[,;\\n]")) {
       final String term =
-          stripQuotes(stripLeading(WHITESPACE.matcher(part).replaceAll(" ").strip()));
+          stripFinalPeriod(
+              stripQuotes(stripLeading(WHITESPACE.matcher(part).replaceAll(" ").strip())));
       if (!term.isEmpty() && term.length() <= MAX_KEYWORD_CHARS) {
         terms.putIfAbsent(term.toLowerCase(Locale.ROOT), term);
       }
@@ -211,6 +214,33 @@ public class DocumentAnnotator {
     return terms.isEmpty()
         ? null
         : terms.values().stream().limit(MAX_KEYWORDS).collect(Collectors.joining(", "));
+  }
+
+  /**
+   * Drops leading "label: " segments that the rest of the sentence repeats: the model sometimes
+   * echoes a feed headline first ("U.N. talks: … U.N. talks fall short …"). A label the rest
+   * doesn't repeat stays, so titles like "Star Wars: The Kessel Run …" keep their name.
+   */
+  static String stripEchoedHeadlines(final String s) {
+    String rest = s;
+    Matcher m = HEADLINE_LABEL.matcher(rest);
+    while (m.find()) {
+      final String after = rest.substring(m.end());
+      if (!after.toLowerCase(Locale.ROOT).contains(m.group(1).strip().toLowerCase(Locale.ROOT))) {
+        break;
+      }
+      rest = after;
+      m = HEADLINE_LABEL.matcher(rest);
+    }
+    return rest;
+  }
+
+  // The answer's closing period lands on the last term ("Cambridge Dictionary."); abbreviations
+  // with more than one period ("U.N.") keep theirs.
+  private static String stripFinalPeriod(final String term) {
+    return term.endsWith(".") && term.indexOf('.') == term.length() - 1
+        ? term.substring(0, term.length() - 1).strip()
+        : term;
   }
 
   // List markers the model sometimes adds: "- Namor", "1. Namor".
