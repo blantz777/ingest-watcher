@@ -5,8 +5,10 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
 import org.apache.tika.parser.AutoDetectParser;
@@ -19,6 +21,8 @@ import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 import org.jsoup.select.NodeVisitor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -89,16 +93,38 @@ public class DocumentParser {
           "h6",
           "figcaption");
 
+  /** Default for {@code ingest.parse-timeout-seconds}. */
+  private static final long DEFAULT_PARSE_TIMEOUT_SECONDS = 120;
+
+  /** Longest a Tika parse of one file may take in all; zero or less means no limit. */
+  private final Duration parseTimeout;
+
   /**
-   * Creates the parser. Tika's {@link AutoDetectParser} is instantiated per call, not held as
-   * state.
+   * Creates the parser with the default Tika timeout. Tika's {@link AutoDetectParser} is
+   * instantiated per call, not held as state.
    */
-  public DocumentParser() {}
+  public DocumentParser() {
+    this(DEFAULT_PARSE_TIMEOUT_SECONDS);
+  }
+
+  /**
+   * Creates the parser.
+   *
+   * @param parseTimeoutSeconds longest a Tika parse of one file may take in all (opening plus every
+   *     read), bound from {@code ingest.parse-timeout-seconds}; zero or less means no limit. A
+   *     parse that takes longer fails with an {@link java.io.IOException}, so the ingest counts as
+   *     failed
+   */
+  @Autowired
+  public DocumentParser(@Value("${ingest.parse-timeout-seconds:120}") long parseTimeoutSeconds) {
+    this.parseTimeout = Duration.ofSeconds(parseTimeoutSeconds);
+  }
 
   /**
    * Opens a {@link Reader} over the extracted plain-text content of {@code file}. HTML pages are
    * parsed whole and reduced to their main content; other files are parsed incrementally by Tika as
-   * the reader is consumed, so large files are not loaded into memory all at once.
+   * the reader is consumed, so large files are not loaded into memory all at once, within {@code
+   * ingest.parse-timeout-seconds} in all.
    *
    * @param file the staged file to parse
    * @return a reader over the extracted text; the caller is responsible for closing it
@@ -108,10 +134,15 @@ public class DocumentParser {
     if (isHtml(file) && Files.size(file) <= MAX_HTML_BYTES) {
       return new StringReader(htmlToText(file));
     }
-    AutoDetectParser parser = new AutoDetectParser();
-    Metadata metadata = new Metadata();
-    metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, file.getFileName().toString());
-    return new ParsingReader(parser, Files.newInputStream(file), metadata, new ParseContext());
+    Callable<Reader> tika =
+        () -> {
+          Metadata metadata = new Metadata();
+          metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, file.getFileName().toString());
+          return new ParsingReader(
+              new AutoDetectParser(), Files.newInputStream(file), metadata, new ParseContext());
+        };
+    if (parseTimeout.isNegative() || parseTimeout.isZero()) return tika.call();
+    return TimeLimitedReader.open(tika, parseTimeout, file.toString());
   }
 
   private static boolean isHtml(Path file) {

@@ -21,6 +21,8 @@ import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -64,12 +66,14 @@ public class IngestionService {
   private final Path stagingRoot;
   private final DocumentSplitter splitter;
   private final DocumentAnnotator annotator;
+  private final int maxAttempts;
 
   private final Counter filesIngested;
   private final Counter filesSkipped;
   private final Counter segmentsUpserted;
   private final Counter segmentsDeduplicated;
   private final Counter ingestErrors;
+  private final Counter filesRemoved;
   private final Timer embeddingTimer;
 
   /**
@@ -83,6 +87,8 @@ public class IngestionService {
    * @param annotator writes each new or changed document's optional summary and keywords
    * @param stagingDir staging root, bound from {@code ingest.staging-dir}; document paths are
    *     recorded relative to it
+   * @param maxAttempts failed ingests of the same content after which only a manual run retries it,
+   *     bound from {@code ingest.max-attempts}
    */
   @Autowired
   public IngestionService(
@@ -92,7 +98,8 @@ public class IngestionService {
       MeterRegistry meterRegistry,
       ChunkStore store,
       DocumentAnnotator annotator,
-      @Value("${ingest.staging-dir}") String stagingDir) {
+      @Value("${ingest.staging-dir}") String stagingDir,
+      @Value("${ingest.max-attempts:3}") int maxAttempts) {
     this(
         parser,
         changeDetector,
@@ -101,7 +108,8 @@ public class IngestionService {
         RagModels.embeddingModel(),
         store,
         annotator,
-        Path.of(stagingDir));
+        Path.of(stagingDir),
+        maxAttempts);
   }
 
   /** Creates the service without summaries and keywords. Used by tests. */
@@ -121,7 +129,8 @@ public class IngestionService {
         embeddingModel,
         store,
         DocumentAnnotator.disabled(),
-        stagingDir);
+        stagingDir,
+        DEFAULT_MAX_ATTEMPTS);
   }
 
   /**
@@ -136,8 +145,10 @@ public class IngestionService {
       EmbeddingModel embeddingModel,
       ChunkStore store,
       DocumentAnnotator annotator,
-      Path stagingDir) {
+      Path stagingDir,
+      int maxAttempts) {
     this.parser = parser;
+    this.maxAttempts = maxAttempts;
     this.annotator = annotator;
     this.changeDetector = changeDetector;
     this.tracker = tracker;
@@ -151,6 +162,7 @@ public class IngestionService {
     this.segmentsUpserted = meterRegistry.counter("ingest.segments.upserted");
     this.segmentsDeduplicated = meterRegistry.counter("ingest.segments.deduplicated");
     this.ingestErrors = meterRegistry.counter("ingest.errors");
+    this.filesRemoved = meterRegistry.counter("ingest.files.removed");
     this.embeddingTimer = meterRegistry.timer("ingest.embedding.duration");
   }
 
@@ -180,6 +192,9 @@ public class IngestionService {
   private String relativePath(Path file) {
     Path abs = file.toAbsolutePath().normalize();
     if (!abs.startsWith(stagingRoot)) abs = realOrAbsolute(file);
+    // A deleted file has no real path, but its folder may (a symlinked staging root).
+    if (!abs.startsWith(stagingRoot))
+      abs = realOrAbsolute(abs.getParent()).resolve(abs.getFileName());
     Path rel = abs.startsWith(stagingRoot) ? stagingRoot.relativize(abs) : abs;
     return rel.toString().replace('\\', '/');
   }
@@ -209,6 +224,7 @@ public class IngestionService {
   private static final int CHUNK_SIZE = 1_000_000;
   private static final int MIN_TEXT_LENGTH = 500;
   private static final int LOCK_STRIPES = 64;
+  private static final int DEFAULT_MAX_ATTEMPTS = 3;
 
   /**
    * Striped per-file locks. The watcher thread, the periodic sweep, the post-fetch ingest and
@@ -243,10 +259,41 @@ public class IngestionService {
    *     "startup"}); recorded on the activity tracker and Qdrant segment metadata
    */
   public void ingest(Path file, String trigger) {
-    ReentrantLock lock = fileLocks[Math.floorMod(file.hashCode(), LOCK_STRIPES)];
+    ReentrantLock lock = lockFor(file);
     lock.lock();
     try {
       ingestLocked(file, trigger);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private ReentrantLock lockFor(Path file) {
+    return fileLocks[Math.floorMod(file.hashCode(), LOCK_STRIPES)];
+  }
+
+  /**
+   * Forgets a staged file that no longer exists: deletes every point stored under its path and its
+   * sidecars. Does nothing if the file exists again (re-fetched meanwhile). If Qdrant fails the
+   * sidecars are kept, so the next reconcile tries again.
+   *
+   * @param file the staged file that was deleted
+   * @return {@code true} if its points and sidecars were removed
+   */
+  public boolean removeDeleted(Path file) {
+    ReentrantLock lock = lockFor(file);
+    lock.lock();
+    try {
+      if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return false;
+      String path = relativePath(file);
+      store.deleteByPath(path);
+      changeDetector.forget(file);
+      filesRemoved.increment();
+      log.info("IngestionService: removed deleted file {}", path);
+      return true;
+    } catch (Exception e) {
+      log.warn("IngestionService: could not remove deleted file {} -- {}", file, e.getMessage());
+      return false;
     } finally {
       lock.unlock();
     }
@@ -258,6 +305,12 @@ public class IngestionService {
     ChangeDetector.Check check = changeDetector.check(file);
     if (!check.changed()) {
       log.debug("IngestionService: skipping unchanged file {}", file);
+      filesSkipped.increment();
+      return;
+    }
+    if (check.failedAttempts() >= maxAttempts && !"manual".equals(trigger)) {
+      log.debug(
+          "IngestionService: not retrying {} ({} failed attempts)", file, check.failedAttempts());
       filesSkipped.increment();
       return;
     }
@@ -286,15 +339,11 @@ public class IngestionService {
       while ((read = reader.read(buf)) != -1) {
         String chunk = leftover + new String(buf, 0, read);
         totalChars += read;
-        if (totalChars < MIN_TEXT_LENGTH && read < CHUNK_SIZE) {
-          log.debug("IngestionService: skipping short file ({} chars) {}", totalChars, file);
-          filesSkipped.increment();
-          // Too-short is a deterministic outcome for this content; remember it so it isn't
-          // re-parsed on every startup scan. A previous, longer version is no longer current.
-          store.deleteByPath(path);
-          changeDetector.commit(file, check.hash());
-          tracker.finished(filePath, source, trigger, startedAt, "skipped", 0);
-          return;
+        if (totalChars < MIN_TEXT_LENGTH) {
+          // Too little to tell a short file from a slow parse that has only delivered its start:
+          // keep reading, and decide at the end of the text.
+          leftover = chunk;
+          continue;
         }
         leftover = chunk.substring(Math.max(0, chunk.length() - RagContract.CHUNK_OVERLAP));
 
@@ -343,6 +392,17 @@ public class IngestionService {
         written += segments.size();
         segmentsUpserted.increment(segments.size());
       }
+      if (totalChars > 0 && totalChars < MIN_TEXT_LENGTH) {
+        log.debug("IngestionService: skipping short file ({} chars) {}", totalChars, file);
+        filesSkipped.increment();
+        // The whole text was read and it is too short: a deterministic outcome for this content;
+        // remember it so it isn't re-parsed on every startup scan. A previous, longer version is
+        // no longer current.
+        store.deleteByPath(path);
+        changeDetector.commit(file, check.hash());
+        tracker.finished(filePath, source, trigger, startedAt, "skipped", 0);
+        return;
+      }
       // This version is complete: drop the previous one (all of it when nothing was extracted).
       store.deleteByPathExcept(path, writtenIds);
     } catch (Exception e) {
@@ -354,13 +414,13 @@ public class IngestionService {
       } catch (Exception cleanup) {
         log.warn("IngestionService: could not clean up {} -- {}", path, cleanup.getMessage());
       }
-      ingestErrors.increment();
+      failed(file, check);
       tracker.finished(filePath, source, trigger, startedAt, "error", 0);
       return;
     }
     if (chunkIndex == 0) {
       log.warn("IngestionService: no text extracted from {}", file);
-      ingestErrors.increment();
+      failed(file, check);
       tracker.finished(filePath, source, trigger, startedAt, "empty", 0);
       return;
     }
@@ -375,5 +435,18 @@ public class IngestionService {
         path,
         chunkIndex - written);
     tracker.finished(filePath, source, trigger, startedAt, "ok", written);
+  }
+
+  /** Counts a failed or empty ingest and records it against the content's retry budget. */
+  private void failed(Path file, ChangeDetector.Check check) {
+    ingestErrors.increment();
+    int attempts = changeDetector.recordFailure(file, check);
+    if (attempts == maxAttempts) {
+      log.warn(
+          "IngestionService: giving up on {} after {} failed attempts; it is retried when it"
+              + " changes or on a manual run",
+          file,
+          attempts);
+    }
   }
 }

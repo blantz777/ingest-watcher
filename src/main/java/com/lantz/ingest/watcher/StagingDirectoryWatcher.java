@@ -269,9 +269,9 @@ public class StagingDirectoryWatcher {
 
   private static final java.util.Set<String> SKIP_EXTENSIONS =
       java.util.Set.of(
-          ".sha256", ".tsv", ".csv", ".gz", ".zip", ".tar", ".bin", ".db", ".sqlite", ".jpg",
-          ".jpeg", ".png", ".gif", ".svg", ".ico", ".woff", ".woff2", ".mp3", ".mp4", ".avi",
-          ".mkv", ".pdf", ".js", ".css", ".lst", ".log", ".tmp");
+          ".sha256", ".failed", ".tsv", ".csv", ".gz", ".zip", ".tar", ".bin", ".db", ".sqlite",
+          ".jpg", ".jpeg", ".png", ".gif", ".svg", ".ico", ".woff", ".woff2", ".mp3", ".mp4",
+          ".avi", ".mkv", ".pdf", ".js", ".css", ".lst", ".log", ".tmp");
 
   private static final java.util.Set<String> SKIP_DIRS = java.util.Set.of("hts-cache");
 

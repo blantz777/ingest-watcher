@@ -227,7 +227,8 @@ class IngestionServiceTest {
             mockModel(),
             store,
             annotator,
-            dir);
+            dir,
+            3);
     Path f = source.resolve("long.txt");
     // Distinct sentences, so the chunks don't dedupe to one: several chunks, one annotation.
     Files.writeString(
@@ -378,7 +379,8 @@ class IngestionServiceTest {
             registry,
             store,
             com.lantz.ingest.afm.DocumentAnnotator.disabled(),
-            dir.toString());
+            dir.toString(),
+            3);
 
     prod.ensureCollection();
     verify(store).ensureCollection(com.lantz.rag.RagContract.DIMENSION);

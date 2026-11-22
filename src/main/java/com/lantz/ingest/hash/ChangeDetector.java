@@ -27,6 +27,11 @@ import org.springframework.stereotype.Component;
  * <p>The sidecar records the target collection alongside the hash ({@code <collection> <sha256>}),
  * so pointing the app at a new collection makes every file look changed and the whole staging tree
  * is re-ingested into it. Old bare-hash sidecars never match a tagged one.
+ *
+ * <p>A failed ingest is recorded in a second sidecar, {@code <file>.failed}, holding the same tag
+ * and hash plus the number of failed attempts at that content ({@code <collection> <sha256> <n>}).
+ * {@link #check} reports that count while the content is unchanged, so callers can stop retrying a
+ * file that keeps failing; a successful {@link #commit} removes it.
  */
 @Component
 public class ChangeDetector {
@@ -40,8 +45,24 @@ public class ChangeDetector {
    * @param hash SHA-256 of the content that was examined, to be passed to {@link #commit} once that
    *     content has been ingested; {@code null} if hashing failed, in which case there is nothing
    *     to commit
+   * @param failedAttempts how many ingests of exactly this content have failed (see {@link
+   *     #recordFailure}); 0 if none, or if the content is unchanged
    */
-  public record Check(boolean changed, String hash) {}
+  public record Check(boolean changed, String hash, int failedAttempts) {
+
+    /**
+     * A check with no recorded failures.
+     *
+     * @param changed {@code true} if the file should be (re-)ingested
+     * @param hash SHA-256 of the examined content, or {@code null} if hashing failed
+     */
+    public Check(boolean changed, String hash) {
+      this(changed, hash, 0);
+    }
+  }
+
+  private static final String SIDECAR = ".sha256";
+  private static final String FAILED = ".failed";
 
   private final String collection;
 
@@ -82,7 +103,7 @@ public class ChangeDetector {
       if (Files.exists(sidecar) && Files.readString(sidecar).strip().equals(recorded(current))) {
         return new Check(false, current);
       }
-      return new Check(true, current);
+      return new Check(true, current, failedAttempts(file, current));
     } catch (IOException | NoSuchAlgorithmException e) {
       log.warn("ChangeDetector: could not hash {} -- {}", file, e.getMessage());
       return new Check(true, null);
@@ -98,6 +119,7 @@ public class ChangeDetector {
    */
   public void commit(Path file, String hash) {
     if (hash == null) return;
+    deleteQuietly(failedFor(file));
     Path sidecar = sidecarFor(file);
     Path tmp = file.resolveSibling(file.getFileName() + ".sha256.tmp");
     try {
@@ -118,8 +140,92 @@ public class ChangeDetector {
     }
   }
 
+  /**
+   * Records one more failed ingest of the content {@code check} examined, in the {@code .failed}
+   * sidecar. Does nothing if hashing failed ({@code check.hash()} is {@code null}).
+   *
+   * @param file the staged file whose ingest failed
+   * @param check the result of {@link #check} taken before that ingest
+   * @return the number of failed attempts at this content now recorded
+   */
+  public int recordFailure(Path file, Check check) {
+    int attempts = check.failedAttempts() + 1;
+    if (check.hash() == null) return attempts;
+    try {
+      Files.writeString(failedFor(file), recorded(check.hash()) + " " + attempts);
+    } catch (IOException e) {
+      log.warn("ChangeDetector: could not record failure for {} -- {}", file, e.getMessage());
+    }
+    return attempts;
+  }
+
+  /**
+   * Deletes both sidecars of {@code file}, once the file itself is gone.
+   *
+   * @param file the staged file (which no longer exists)
+   */
+  public void forget(Path file) {
+    deleteQuietly(sidecarFor(file));
+    deleteQuietly(failedFor(file));
+  }
+
+  /**
+   * The staged file a sidecar belongs to.
+   *
+   * @param path any path
+   * @return the staged file if {@code path} is a {@code .sha256} or {@code .failed} sidecar, else
+   *     {@code null}
+   */
+  public static Path stagedFileOf(Path path) {
+    String name = path.getFileName().toString();
+    for (String suffix : new String[] {SIDECAR, FAILED}) {
+      if (name.endsWith(suffix) && name.length() > suffix.length()) {
+        return path.resolveSibling(name.substring(0, name.length() - suffix.length()));
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Whether {@code path} is a {@code .failed} sidecar (a file whose last ingest failed).
+   *
+   * @param path any path
+   * @return {@code true} for a {@code .failed} sidecar
+   */
+  public static boolean isFailureRecord(Path path) {
+    return path.getFileName().toString().endsWith(FAILED) && stagedFileOf(path) != null;
+  }
+
+  /** Failed attempts recorded for exactly this content under this collection; 0 if none. */
+  private int failedAttempts(Path file, String hash) {
+    Path failed = failedFor(file);
+    if (!Files.exists(failed)) return 0;
+    try {
+      String line = Files.readString(failed).strip();
+      int space = line.lastIndexOf(' ');
+      if (space > 0 && line.substring(0, space).equals(recorded(hash))) {
+        return Integer.parseInt(line.substring(space + 1));
+      }
+    } catch (IOException | NumberFormatException e) {
+      // no (readable) record: no failures counted
+    }
+    return 0;
+  }
+
+  private static void deleteQuietly(Path path) {
+    try {
+      Files.deleteIfExists(path);
+    } catch (IOException e) {
+      log.warn("ChangeDetector: could not delete {} -- {}", path, e.getMessage());
+    }
+  }
+
   private static Path sidecarFor(Path file) {
-    return file.resolveSibling(file.getFileName() + ".sha256");
+    return file.resolveSibling(file.getFileName() + SIDECAR);
+  }
+
+  private static Path failedFor(Path file) {
+    return file.resolveSibling(file.getFileName() + FAILED);
   }
 
   private String sha256(Path file) throws IOException, NoSuchAlgorithmException {

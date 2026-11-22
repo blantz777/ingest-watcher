@@ -73,6 +73,9 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.status-dir` | `~/ingest/status` | Where `.last_run` timestamp files are written |
 | `fetch.script-dir` | `~/ingest/scripts/feeds` | Directory scanned for per-feed trigger scripts |
 | `ingest.sweep-interval-minutes` | `15` | Catch-up sweep period; `0` disables (see "How files get ingested") |
+| `ingest.reconcile-interval-minutes` | `60` | Reconcile at startup and then this often; `0` disables (see "Deleted and failed files") |
+| `ingest.max-attempts` | `3` | Failed ingests of the same content after which only a manual run (or a change to the file) retries it |
+| `ingest.parse-timeout-seconds` | `120` | Longest a Tika parse of one file may take in all (opening plus every read); a timeout is a failed ingest; `0` disables |
 | `ingest.unwatched-dirs` | the dump wikis + `arrowverse` | Sources that get no file watch (still scanned, swept and ingested after a fetch). Keeps ~1.1M wiki files out of the macOS watch service's 2s poll |
 | `fetch.long-running-sources` | the HTTrack mirrors | Sources on the separate long-running fetch lane. **A new HTTrack mirror source must be added here** or it will share (and block) the RSS lane |
 | `fetch.timeout-seconds` | `600` | Kill a quick-lane fetch (RSS curl, InfoQ articles) that runs longer than this. Was 1800, which let one hung script hold the lane for half an hour |
@@ -109,19 +112,46 @@ on macOS):
    the poll-loop thread if it has died. This is the watchdog: nothing fetched can sit unprocessed
    for longer than one sweep interval.
 5. **Manual** — `POST /ingest/run/{source}` / the UI (`trigger=manual`).
+6. **Reconcile** — at startup and every `ingest.reconcile-interval-minutes`, `StagingReconciler`
+   retries files whose last ingest failed (`trigger=retry`) and removes deleted files (see
+   "Deleted and failed files").
 
 All paths are safe to overlap: `IngestionService` serializes per file (striped locks) and skips
 content whose SHA-256 sidecar matches (see "Document identity and dedupe"). The sidecar is
 written **only after a successful ingest**, so a failed ingest (e.g. Qdrant down) is retried
 rather than recorded as done.
 
+### Deleted and failed files
+
+None of the paths above sees a file disappear (the watcher acts on create/modify only), so
+`StagingReconciler` walks the sidecars instead, at startup and every
+`ingest.reconcile-interval-minutes` (60):
+
+- **Deleted file:** a `.sha256` or `.failed` sidecar whose file is gone means the file was deleted
+  (an article `--prune`d from a wiki dump, a page dropped from a mirror). Every point with that
+  `path` is deleted (`ChunkStore.deleteByPath`) and the sidecars too; if Qdrant is down they are
+  kept and the next pass tries again. A whole source folder deleted at once takes its sidecars
+  with it, so its points are **not** removed (delete them by `source` in Qdrant by hand).
+- **Failed file:** a failed or empty ingest (no text extracted, Tika error, Tika parse over
+  `ingest.parse-timeout-seconds`, Qdrant down) writes `<file>.failed` — `<collection> <sha256>
+  <attempts>` — next to the file. The reconcile retries such files, because the sweep only sees
+  newly modified ones. After `ingest.max-attempts` (3) failures of the same content the file is
+  left alone (WARN "giving up on …") by every trigger except a manual run; changed content starts
+  a new count, and a successful ingest deletes the `.failed` sidecar. List the poison files with
+  `find ~/ingest/staging -name '*.failed'`.
+
+A file is treated as too short (under 500 characters: chunks deleted, sidecar committed, no
+retry) only once the whole text has been read, so a slow parse that delivers its first few
+characters in a separate read isn't mistaken for a short file.
+
 ### Document identity and dedupe
 
 Each staged file is one document, keyed by its path relative to the staging root (payload `path`,
 e.g. `wookieepedia/fandom.com/wiki/Han_Solo.html`); `source` is the top-level staging directory.
-On a changed file `IngestionService` first deletes every point with that `path`, then upserts
-chunks under ids derived from `path#chunkIndex`, so a re-fetched page replaces its old chunks
-instead of adding a new copy. A failed ingest deletes whatever it had written.
+On a changed file `IngestionService` upserts the new version's chunks under ids derived from
+`path#sha256#chunkIndex`, then deletes every other point with that `path`, so a re-fetched page
+replaces its old chunks instead of adding a new copy. A failed ingest deletes whatever it had
+written and leaves the previous version searchable.
 
 A chunk whose exact text (`text_hash`, SHA-256) is already stored for another document is not
 written again (metric `ingest.segments.deduplicated`). Trade-off: if the document that owns such a
@@ -208,7 +238,8 @@ generated on request, not on a schedule, so most monthly runs are no-ops.
   infobox facts as `Field: value` lines, then the text with Markdown headings. Tika reads `.md` as
   plain text (`DocumentParserTest`).
 - Only changed articles are rewritten, so a newer dump re-ingests just those; `--prune` deletes
-  articles that are gone from the dump (their chunks are dropped on re-ingest).
+  articles that are gone from the dump (their chunks are removed by the next reconcile, see
+  "Deleted and failed files").
 - `.7z` dumps are extracted to a temp file and streamed, so dump size isn't limited by memory.
 - Tests: `cd scripts/wikidump && python -m unittest`.
 
@@ -350,9 +381,11 @@ src/main/java/com/lantz/ingest/
 │   ├── DocumentAnnotator.java       Summary + keywords per document (off by default), paced
 │   └── RouterAppleClient.java       One plain-text question to the router's `apple` alias
 ├── hash/
-│   └── ChangeDetector.java          SHA-256 sidecar (check → ingest → commit); skips unchanged files
+│   └── ChangeDetector.java          SHA-256 sidecar (check → ingest → commit); skips unchanged files;
+│                                    `.failed` sidecar counts failed attempts per content
 ├── parser/
-│   └── DocumentParser.java          HTML → article body (jsoup); everything else via Apache Tika
+│   ├── DocumentParser.java          HTML → article body (jsoup); everything else via Apache Tika
+│   └── TimeLimitedReader.java       Total time budget for a Tika parse (open + reads)
 ├── service/
 │   ├── FetchService.java            Runs feeds/{source}.sh async on two lanes (quick / long-running),
 │   │                                dedupes queued sources, enforces timeouts, then ingests the
@@ -375,6 +408,8 @@ src/main/java/com/lantz/ingest/
                                      ingestRecentlyModified and the periodic sweep (all share
                                      ingestTree: skips hts-cache/excluded subtrees, survives
                                      unreadable and race-deleted files)
+    StagingReconciler.java           Startup + periodic pass over the sidecars: removes deleted
+                                     files' points, retries failed files
 ```
 
 ## API endpoints
