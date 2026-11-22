@@ -1,9 +1,8 @@
 package com.lantz.ingest.store;
 
 import static com.lantz.rag.RagContract.PATH;
-import static com.lantz.rag.RagContract.TEXT_HASH;
+import static com.lantz.rag.RagContract.SOURCE;
 import static io.qdrant.client.ConditionFactory.matchKeyword;
-import static io.qdrant.client.ConditionFactory.matchKeywords;
 
 import com.lantz.rag.CollectionCheck;
 import com.lantz.rag.RagContract;
@@ -14,7 +13,6 @@ import io.qdrant.client.ConditionFactory;
 import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
 import io.qdrant.client.QdrantGrpcClient;
-import io.qdrant.client.WithPayloadSelectorFactory;
 import io.qdrant.client.grpc.Collections.CreateCollection;
 import io.qdrant.client.grpc.Collections.OptimizersConfigDiff;
 import io.qdrant.client.grpc.Collections.PayloadSchemaType;
@@ -25,9 +23,8 @@ import io.qdrant.client.grpc.Collections.VectorParams;
 import io.qdrant.client.grpc.Collections.VectorsConfig;
 import io.qdrant.client.grpc.Common.Filter;
 import io.qdrant.client.grpc.Common.PointId;
-import io.qdrant.client.grpc.Points.RetrievedPoint;
-import io.qdrant.client.grpc.Points.ScrollPoints;
-import io.qdrant.client.grpc.Points.ScrollResponse;
+import io.qdrant.client.grpc.Points.FacetCounts;
+import io.qdrant.client.grpc.Points.FacetHit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -41,20 +38,22 @@ import org.springframework.stereotype.Component;
 
 /**
  * The Qdrant side of ingestion: upserts chunks under caller-chosen (deterministic) ids, deletes a
- * document's chunks by its staging-relative path, and looks up which chunk texts are already
- * stored. Points are written through LangChain4j's {@link QdrantEmbeddingStore}, so the payload
+ * document's chunks by its staging-relative path (or a whole source's), and lists the stored
+ * sources. Points are written through LangChain4j's {@link QdrantEmbeddingStore}, so the payload
  * layout ({@code text_segment} plus flattened metadata) stays what Ai-router's retriever reads; the
  * keys and collection settings are defined once in rag-common's {@link RagContract}.
  *
- * <p>Delete-by-path and the text-hash lookup filter on payload fields, which is only cheap with a
- * keyword index; {@link #ensureCollection} creates the collection (if missing) and those indexes.
+ * <p>Delete-by-path, delete-by-source and the source facet work on payload fields, which is only
+ * cheap with a keyword index; {@link #ensureCollection} creates the collection (if missing) and
+ * those indexes.
  */
 @Component
 public class ChunkStore {
 
   private static final Logger log = LoggerFactory.getLogger(ChunkStore.class);
 
-  private static final int SCROLL_PAGE = 256;
+  /** More sources than staging will ever hold; a facet returns at most this many values. */
+  private static final int MAX_SOURCES = 10_000;
 
   private final QdrantClient client;
   private final QdrantEmbeddingStore store;
@@ -96,8 +95,8 @@ public class ChunkStore {
 
   /**
    * Creates the collection if it does not exist, then makes sure the keyword indexes used for
-   * delete-by-path, text-hash dedupe and per-source filtering exist (creating an existing index is
-   * a no-op). New collections keep full vectors on disk and an int8 copy in RAM, so search stays
+   * delete-by-path and per-source deletes and filtering exist (creating an existing index is a
+   * no-op). New collections keep full vectors on disk and an int8 copy in RAM, so search stays
    * memory-resident even when the float vectors outgrow the host's RAM. An existing collection
    * whose vector settings do not match the embedding model is logged as an ERROR (ingests still
    * run, but Ai-router's searches would return noise).
@@ -144,6 +143,12 @@ public class ChunkStore {
       client
           .createPayloadIndexAsync(
               collection, field, PayloadSchemaType.Keyword, null, true, null, null)
+          .get();
+    }
+    for (String field : RagContract.DATETIME_INDEXED) {
+      client
+          .createPayloadIndexAsync(
+              collection, field, PayloadSchemaType.Datetime, null, true, null, null)
           .get();
     }
   }
@@ -200,36 +205,38 @@ public class ChunkStore {
   }
 
   /**
-   * Returns which of {@code hashes} are already stored for some document other than {@code path}.
+   * Returns every {@code source} value stored in the collection (a facet over the keyword index, so
+   * it costs no scan).
    *
-   * @param hashes chunk text hashes to look up
-   * @param path the document being ingested; its own (about to be replaced) chunks are ignored
-   * @return the subset of {@code hashes} found
-   * @throws Exception if the scroll fails
+   * @return the distinct sources
+   * @throws Exception if the facet request fails
    */
-  public Set<String> existingTextHashes(Collection<String> hashes, String path) throws Exception {
-    Set<String> found = new HashSet<>();
-    if (hashes.isEmpty()) return found;
-    Filter filter =
-        Filter.newBuilder()
-            .addMust(matchKeywords(TEXT_HASH, List.copyOf(hashes)))
-            .addMustNot(matchKeyword(PATH, path))
-            .build();
-    ScrollPoints.Builder req =
-        ScrollPoints.newBuilder()
-            .setCollectionName(collection)
-            .setFilter(filter)
-            .setLimit(SCROLL_PAGE)
-            .setWithPayload(WithPayloadSelectorFactory.include(List.of(TEXT_HASH)));
-    while (true) {
-      ScrollResponse resp = client.scrollAsync(req.build()).get();
-      for (RetrievedPoint p : resp.getResultList()) {
-        io.qdrant.client.grpc.JsonWithInt.Value v = p.getPayloadMap().get(TEXT_HASH);
-        if (v != null) found.add(v.getStringValue());
-      }
-      if (!resp.hasNextPageOffset()) break;
-      req.setOffset(resp.getNextPageOffset());
-    }
-    return found;
+  public Set<String> storedSources() throws Exception {
+    List<FacetHit> hits =
+        client
+            .facetAsync(
+                FacetCounts.newBuilder()
+                    .setCollectionName(collection)
+                    .setKey(SOURCE)
+                    .setLimit(MAX_SOURCES)
+                    .setExact(true)
+                    .build())
+            .get();
+    Set<String> sources = new HashSet<>();
+    for (FacetHit hit : hits) sources.add(hit.getValue().getStringValue());
+    return sources;
+  }
+
+  /**
+   * Deletes every point whose {@code source} payload equals {@code source}: a whole source folder
+   * that was deleted from staging.
+   *
+   * @param source top-level staging folder name
+   * @throws Exception if the delete fails
+   */
+  public void deleteBySource(String source) throws Exception {
+    client
+        .deleteAsync(collection, Filter.newBuilder().addMust(matchKeyword(SOURCE, source)).build())
+        .get();
   }
 }

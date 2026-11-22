@@ -2,7 +2,6 @@ package com.lantz.ingest.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -25,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,7 +51,6 @@ class IngestionServiceRetryTest {
               }
               return Response.from(out);
             });
-    when(store.existingTextHashes(anyCollection(), any())).thenReturn(Set.of());
     service =
         new IngestionService(
             parser,
@@ -197,5 +194,17 @@ class IngestionServiceRetryTest {
     assertThat(service.removeDeleted(f)).isFalse();
 
     assertThat(source.resolve("gone.html.sha256")).exists();
+  }
+
+  @Test
+  void aRetiredFileThatStillExistsIsForgotten() throws Exception {
+    Path f = staged("feed.xml");
+    Files.writeString(source.resolve("feed.xml.sha256"), "h");
+
+    assertThat(service.forget(f)).isTrue();
+
+    verify(store).deleteByPath("npr/feed.xml");
+    assertThat(f).exists();
+    assertThat(source.resolve("feed.xml.sha256")).doesNotExist();
   }
 }

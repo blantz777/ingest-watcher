@@ -32,7 +32,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,7 +61,6 @@ class IngestionServiceTest {
               return Response.from(out);
             });
     store = mock(ChunkStore.class);
-    when(store.existingTextHashes(anyCollection(), any())).thenReturn(Set.of());
     service =
         new IngestionService(
             new DocumentParser(),
@@ -259,17 +257,109 @@ class IngestionServiceTest {
   }
 
   @Test
-  void chunksAlreadyStoredForAnotherDocumentAreNotWrittenAgain() throws Exception {
-    Path f = prose("feed.xml.txt");
-    when(store.existingTextHashes(anyCollection(), eq("npr/feed.xml.txt")))
-        .thenAnswer(inv -> Set.copyOf(inv.<java.util.Collection<String>>getArgument(0)));
+  void aChunkTextRepeatedWithinOneDocumentIsStoredOnce() throws Exception {
+    Path f = source.resolve("repeats.txt");
+    // 64 characters: Tika hands text over 1,024 at a time, so every read starts on the same phase
+    // and the chunks it yields repeat exactly.
+    String sentence = "Spock serves aboard the USS Enterprise as its science officers. ";
+    Files.writeString(f, sentence.repeat(200));
+    List<String> written = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              for (TextSegment seg : inv.<List<TextSegment>>getArgument(2)) {
+                written.add(seg.metadata().getString(RagContract.TEXT_HASH));
+              }
+              return null;
+            })
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
 
-    service.ingest(f, "watcher");
+    service.ingest(f, "manual");
 
-    verify(store, times(0)).upsert(anyList(), anyList(), anyList());
-    assertThat(count("ingest.files.ingested")).isEqualTo(1);
     assertThat(count("ingest.segments.deduplicated")).isPositive();
-    assertThat(source.resolve("feed.xml.txt.sha256")).exists();
+    assertThat(written).doesNotHaveDuplicates().isNotEmpty();
+    assertThat(count("ingest.files.ingested")).isEqualTo(1);
+  }
+
+  @Test
+  void twoDocumentsWithTheSameTextEachStoreTheirOwnChunks() throws Exception {
+    Path a = prose("a.txt");
+    Path b = prose("b.txt");
+
+    List<String> paths = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              for (TextSegment seg : inv.<List<TextSegment>>getArgument(2)) {
+                paths.add(seg.metadata().getString(RagContract.PATH));
+              }
+              return null;
+            })
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
+
+    service.ingest(a, "manual");
+    service.ingest(b, "manual");
+
+    assertThat(paths).contains("npr/a.txt", "npr/b.txt");
+    assertThat(paths.stream().filter("npr/a.txt"::equals).count())
+        .isEqualTo(paths.stream().filter("npr/b.txt"::equals).count());
+    verify(store).deleteByPathExcept(eq("npr/a.txt"), anyCollection());
+    verify(store).deleteByPathExcept(eq("npr/b.txt"), anyCollection());
+    assertThat(count("ingest.segments.deduplicated")).isZero();
+  }
+
+  @Test
+  void aShortFeedItemIsIngestedWithItsPublishTimeAndLink() throws Exception {
+    Path items = Files.createDirectories(source.resolve("items"));
+    Path item =
+        Files.writeString(
+            items.resolve("0123456789abcdef.md"),
+            "# Story A\n\nSource: npr\nPublished: 2026-11-21T10:00:00Z\n"
+                + "Link: https://example.com/a\n\nStory A happened.\n");
+    Path noLink =
+        Files.writeString(
+            items.resolve("fedcba9876543210.md"),
+            "# Story B\n\nSource: npr\nPublished: 2026-11-21T11:00:00Z\n\nB.\n");
+    List<TextSegment> written = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              written.addAll(inv.<List<TextSegment>>getArgument(2));
+              return null;
+            })
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
+
+    service.ingest(item, "fetch");
+    service.ingest(noLink, "fetch");
+
+    assertThat(written).hasSize(2);
+    assertThat(written.get(0).metadata().getString(RagContract.PUBLISHED_AT))
+        .isEqualTo("2026-11-21T10:00:00Z");
+    assertThat(written.get(0).metadata().getString(RagContract.LINK))
+        .isEqualTo("https://example.com/a");
+    assertThat(written.get(1).metadata().getString(RagContract.PUBLISHED_AT))
+        .isEqualTo("2026-11-21T11:00:00Z");
+    assertThat(written.get(1).metadata().containsKey(RagContract.LINK)).isFalse();
+    assertThat(count("ingest.files.ingested")).isEqualTo(2);
+  }
+
+  @Test
+  void aFeedItemWithoutAHeaderIsStillIngestedWithoutTheFields() throws Exception {
+    Path items = Files.createDirectories(source.resolve("items"));
+    Path item = Files.writeString(items.resolve("0000000000000000.md"), "# Odd\n\nNo header.\n");
+    List<TextSegment> written = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              written.addAll(inv.<List<TextSegment>>getArgument(2));
+              return null;
+            })
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
+
+    service.ingest(item, "fetch");
+
+    assertThat(written).hasSize(1);
+    assertThat(written.get(0).metadata().containsKey(RagContract.PUBLISHED_AT)).isFalse();
   }
 
   @Test

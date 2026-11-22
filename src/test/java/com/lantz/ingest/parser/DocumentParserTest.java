@@ -134,6 +134,25 @@ class DocumentParserTest {
         .contains("Surak taught the principles of IDIC.");
   }
 
+  @Test
+  void csvIsReadAsTextWithEveryCell() throws Exception {
+    Path table = dir.resolve("crew.csv");
+    Files.writeString(
+        table,
+        """
+        name,rank,post
+        Spock,Commander,Science Officer
+        "Uhura, Nyota",Lieutenant,Communications
+        """);
+
+    assertThat(read(table))
+        .contains("name")
+        .contains("Spock")
+        .contains("Science Officer")
+        .contains("Uhura, Nyota")
+        .contains("Communications");
+  }
+
   private static String read(Path file) throws Exception {
     StringWriter text = new StringWriter();
     try (Reader reader = new DocumentParser().streamingReader(file)) {

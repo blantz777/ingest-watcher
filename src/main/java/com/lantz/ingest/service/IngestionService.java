@@ -2,6 +2,8 @@ package com.lantz.ingest.service;
 
 import com.lantz.ingest.afm.DocumentAnnotator;
 import com.lantz.ingest.afm.DocumentAnnotator.Annotation;
+import com.lantz.ingest.feed.FeedItem;
+import com.lantz.ingest.feed.FeedSplitter;
 import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.parser.DocumentParser;
 import com.lantz.ingest.status.IngestActivityTracker;
@@ -49,9 +51,10 @@ import org.springframework.stereotype.Service;
  * <p>Each document is keyed by its path relative to the staging root. Re-ingesting a changed file
  * first deletes every chunk stored under that path, and chunk ids are derived from {@code
  * path#chunkIndex}, so a document is only ever stored once, however often it is re-fetched. A chunk
- * whose exact text is already stored for another document (site boilerplate, mirrored copies) is
- * not stored again. The trade-off: if the document that owns such a chunk later changes or
- * disappears, the other documents only regain that chunk when they are themselves re-ingested.
+ * text repeated within one document is stored once. Chunks are not deduplicated across documents:
+ * that gave a shared chunk to whichever document was stored first, and the others lost it when that
+ * document changed or was deleted (ingest-watcher#4). With HTML reduced to the article body it also
+ * saved almost nothing (14 of 5,314 chunks, 2026-11-22).
  */
 @Service
 public class IngestionService {
@@ -281,18 +284,34 @@ public class IngestionService {
    * @return {@code true} if its points and sidecars were removed
    */
   public boolean removeDeleted(Path file) {
+    return remove(file, true);
+  }
+
+  /**
+   * Forgets a staged file that is no longer ingested although it still exists (a feed file, once
+   * its items are documents of their own): deletes its points and its sidecars. If Qdrant fails the
+   * sidecars are kept, so a later call tries again.
+   *
+   * @param file the staged file
+   * @return {@code true} if its points and sidecars were removed
+   */
+  public boolean forget(Path file) {
+    return remove(file, false);
+  }
+
+  private boolean remove(Path file, boolean onlyIfDeleted) {
     ReentrantLock lock = lockFor(file);
     lock.lock();
     try {
-      if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return false;
+      if (onlyIfDeleted && Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return false;
       String path = relativePath(file);
       store.deleteByPath(path);
       changeDetector.forget(file);
       filesRemoved.increment();
-      log.info("IngestionService: removed deleted file {}", path);
+      log.info("IngestionService: removed {} file {}", onlyIfDeleted ? "deleted" : "retired", path);
       return true;
     } catch (Exception e) {
-      log.warn("IngestionService: could not remove deleted file {} -- {}", file, e.getMessage());
+      log.warn("IngestionService: could not remove {} -- {}", file, e.getMessage());
       return false;
     } finally {
       lock.unlock();
@@ -330,6 +349,11 @@ public class IngestionService {
     List<String> writtenIds = new ArrayList<>();
     // The document's summary and keywords, from its first chunk, copied to every chunk.
     Annotation annotation = null;
+    // A feed item: its publish time and link go in the payload, and a short one is still a
+    // document (a headline and a sentence or two is what a feed item is).
+    boolean feedItem = FeedSplitter.isItemPath(path);
+    FeedItem.Header item = feedItem ? FeedItem.readHeader(file).orElse(null) : null;
+    int minLength = feedItem ? 1 : MIN_TEXT_LENGTH;
     try (Reader reader = parser.streamingReader(file)) {
       // The new version is written beside the previous one (ids include the content hash); the
       // previous one is deleted once this version is complete, below.
@@ -339,7 +363,7 @@ public class IngestionService {
       while ((read = reader.read(buf)) != -1) {
         String chunk = leftover + new String(buf, 0, read);
         totalChars += read;
-        if (totalChars < MIN_TEXT_LENGTH) {
+        if (totalChars < minLength) {
           // Too little to tell a short file from a slow parse that has only delivered its start:
           // keep reading, and decide at the end of the text.
           leftover = chunk;
@@ -354,7 +378,10 @@ public class IngestionService {
         for (TextSegment seg : splitter.split(Document.from(chunk))) {
           int index = chunkIndex++;
           String hash = sha256(seg.text());
-          if (!seenInFile.add(hash)) continue;
+          if (!seenInFile.add(hash)) {
+            segmentsDeduplicated.increment();
+            continue;
+          }
           ids.add(chunkId(path, version, index));
           hashes.add(hash);
           texts.add(seg.text());
@@ -363,36 +390,34 @@ public class IngestionService {
         if (annotation == null && !texts.isEmpty()) {
           annotation = annotator.annotate(source, texts.get(0));
         }
-        Set<String> stored = store.existingTextHashes(hashes, path);
-        List<String> keepIds = new ArrayList<>();
         List<TextSegment> segments = new ArrayList<>();
         String now = Instant.now().toString();
         for (int k = 0; k < ids.size(); k++) {
-          if (stored.contains(hashes.get(k))) continue;
-          keepIds.add(ids.get(k));
-          segments.add(
-              TextSegment.from(
-                  texts.get(k),
-                  annotation.addTo(
-                      new Metadata()
-                          .put(RagContract.SOURCE, source)
-                          .put(RagContract.PATH, path)
-                          .put(RagContract.FILE, fileName)
-                          .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
-                          .put(RagContract.TEXT_HASH, hashes.get(k))
-                          .put(RagContract.CHUNK_INDEX, indexes.get(k))
-                          .put(RagContract.INGESTED_AT, now))));
+          Metadata metadata =
+              annotation.addTo(
+                  new Metadata()
+                      .put(RagContract.SOURCE, source)
+                      .put(RagContract.PATH, path)
+                      .put(RagContract.FILE, fileName)
+                      .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
+                      .put(RagContract.TEXT_HASH, hashes.get(k))
+                      .put(RagContract.CHUNK_INDEX, indexes.get(k))
+                      .put(RagContract.INGESTED_AT, now));
+          if (item != null) {
+            metadata.put(RagContract.PUBLISHED_AT, item.published().toString());
+            if (!item.link().isEmpty()) metadata.put(RagContract.LINK, item.link());
+          }
+          segments.add(TextSegment.from(texts.get(k), metadata));
         }
-        segmentsDeduplicated.increment(ids.size() - segments.size());
         if (segments.isEmpty()) continue;
         List<Embedding> embeddings =
             embeddingTimer.recordCallable(() -> embeddingModel.embedAll(segments).content());
-        store.upsert(keepIds, embeddings, segments);
-        writtenIds.addAll(keepIds);
+        store.upsert(ids, embeddings, segments);
+        writtenIds.addAll(ids);
         written += segments.size();
         segmentsUpserted.increment(segments.size());
       }
-      if (totalChars > 0 && totalChars < MIN_TEXT_LENGTH) {
+      if (totalChars > 0 && totalChars < minLength) {
         log.debug("IngestionService: skipping short file ({} chars) {}", totalChars, file);
         filesSkipped.increment();
         // The whole text was read and it is too short: a deterministic outcome for this content;
@@ -429,7 +454,7 @@ public class IngestionService {
     changeDetector.commit(file, check.hash());
     filesIngested.increment();
     log.info(
-        "IngestionService: ingested {} of {} segments from {} ({} already stored)",
+        "IngestionService: ingested {} of {} segments from {} ({} repeated in the file)",
         written,
         chunkIndex,
         path,

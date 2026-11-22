@@ -7,12 +7,15 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.lantz.ingest.service.IngestionService;
+import com.lantz.ingest.store.ChunkStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -22,9 +25,10 @@ class StagingReconcilerTest {
   @TempDir Path tmp;
 
   private final IngestionService ingestion = mock(IngestionService.class);
+  private final ChunkStore store = mock(ChunkStore.class);
 
   private StagingReconciler reconciler(Path staging, long minutes) {
-    return new StagingReconciler(ingestion, staging.toString(), minutes);
+    return new StagingReconciler(ingestion, store, staging.toString(), minutes);
   }
 
   private static Path write(Path file, String text) throws Exception {
@@ -55,7 +59,7 @@ class StagingReconcilerTest {
 
     StagingReconciler.Result result = reconciler(root, 60).reconcile();
 
-    assertThat(result).isEqualTo(new StagingReconciler.Result(1, 1));
+    assertThat(result).isEqualTo(new StagingReconciler.Result(1, 1, 0));
     verify(ingestion).removeDeleted(npr.resolve("gone.html"));
     verify(ingestion).ingest(npr.resolve("sub/bad.pdf"), "retry");
     verify(ingestion, never()).ingest(npr.resolve("kept.html"), "retry");
@@ -67,14 +71,14 @@ class StagingReconcilerTest {
     Path root = tmp.toRealPath();
     write(root.resolve("npr/gone.html.sha256"), "c h");
 
-    assertThat(reconciler(root, 60).reconcile()).isEqualTo(new StagingReconciler.Result(0, 0));
+    assertThat(reconciler(root, 60).reconcile()).isEqualTo(new StagingReconciler.Result(0, 0, 0));
     verify(ingestion).removeDeleted(root.resolve("npr/gone.html"));
   }
 
   @Test
   void aMissingStagingDirIsSkipped() throws Exception {
     assertThat(reconciler(tmp.resolve("absent"), 60).reconcile())
-        .isEqualTo(new StagingReconciler.Result(0, 0));
+        .isEqualTo(new StagingReconciler.Result(0, 0, 0));
   }
 
   @Test
@@ -114,5 +118,68 @@ class StagingReconcilerTest {
     reconciler(root, 60).reconcile();
 
     verify(ingestion).removeDeleted(root.resolve("npr/gone.txt"));
+  }
+
+  @Test
+  void aDeletedSourceFolderLosesItsPointsOnTheSecondPassItIsStillGone() throws Exception {
+    Path root = tmp.toRealPath();
+    Files.createDirectories(root.resolve("npr"));
+    when(store.storedSources()).thenReturn(Set.of("npr", "bbc", "root"));
+    StagingReconciler r = reconciler(root, 60);
+
+    assertThat(r.reconcile().removedSources()).isZero();
+    verify(store, never()).deleteBySource(anyString());
+
+    assertThat(r.reconcile().removedSources()).isEqualTo(1);
+    verify(store).deleteBySource("bbc");
+    verify(store, never()).deleteBySource("npr");
+    verify(store, never()).deleteBySource("root");
+  }
+
+  @Test
+  void aSourceFolderThatComesBackIsKept() throws Exception {
+    Path root = tmp.toRealPath();
+    Files.createDirectories(root.resolve("npr"));
+    when(store.storedSources()).thenReturn(Set.of("npr", "bbc"));
+    StagingReconciler r = reconciler(root, 60);
+    r.reconcile();
+
+    Files.createDirectories(root.resolve("bbc"));
+    r.reconcile();
+    r.reconcile();
+
+    verify(store, never()).deleteBySource(anyString());
+  }
+
+  @Test
+  void anEmptyStagingRootRemovesNoSource() throws Exception {
+    Path root = tmp.toRealPath();
+    write(root.resolve("top.txt"), "x");
+    when(store.storedSources()).thenReturn(Set.of("npr"));
+    StagingReconciler r = reconciler(root, 60);
+
+    r.reconcile();
+    r.reconcile();
+
+    verify(store, never()).storedSources();
+    verify(store, never()).deleteBySource(anyString());
+  }
+
+  @Test
+  void aQdrantFailureLeavesTheSourceForTheNextPass() throws Exception {
+    Path root = tmp.toRealPath();
+    Files.createDirectories(root.resolve("npr"));
+    when(store.storedSources())
+        .thenThrow(new IllegalStateException("down"))
+        .thenReturn(Set.of("npr", "bbc"));
+    doThrow(new IllegalStateException("down")).doNothing().when(store).deleteBySource("bbc");
+    StagingReconciler r = reconciler(root, 60);
+
+    assertThat(r.reconcile().removedSources()).isZero(); // listing failed
+    assertThat(r.reconcile().removedSources()).isZero(); // first sighting
+    assertThat(r.reconcile().removedSources()).isZero(); // delete failed
+    assertThat(r.reconcile().removedSources()).isEqualTo(1); // retried
+
+    verify(store, times(2)).deleteBySource("bbc");
   }
 }

@@ -22,14 +22,15 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
 
-class StagingDirectoryWatcherTest {
+class StagingScannerTest {
 
   @TempDir Path tmp;
 
   private final IngestionService ingestion = mock(IngestionService.class);
   private final IngestStatusService status = mock(IngestStatusService.class);
-  private StagingDirectoryWatcher watcher;
+  private StagingScanner watcher;
 
   @AfterEach
   void tearDown() {
@@ -43,26 +44,28 @@ class StagingDirectoryWatcherTest {
     return new Path[] {real, link};
   }
 
-  private StagingDirectoryWatcher newWatcher(Path staging, long sweepMinutes) {
-    return newWatcher(staging, "", sweepMinutes);
-  }
-
-  private StagingDirectoryWatcher newWatcher(Path staging, String unwatched, long sweepMinutes) {
-    watcher =
-        new StagingDirectoryWatcher(
-            ingestion, status, staging.toString(), "", unwatched, sweepMinutes);
+  private StagingScanner newWatcher(Path staging, long sweepMinutes) {
+    watcher = new StagingScanner(ingestion, status, staging.toString(), "", sweepMinutes);
     return watcher;
   }
 
   /**
-   * Starts a watcher and waits for its background startup (watch registration, initial scan) to
-   * finish, so files a test creates afterwards can only be picked up by the path under test.
+   * Starts a scanner and waits for its background startup scan to finish, so files a test creates
+   * afterwards can only be picked up by the path under test.
    *
-   * @return the number of directories watched
+   * @return the number of files the startup scan handed to the ingest
    */
   private int startSettled(Path staging) throws Exception {
     newWatcher(staging, 0).start();
     return watcher.startupComplete().get(30, TimeUnit.SECONDS);
+  }
+
+  /** More than the scanner's two-minute slack for coarse file times. */
+  private static final Duration SLACK = Duration.ofMinutes(3);
+
+  /** Moves the sweep watermark past every file written so far, slack included. */
+  private void afterTheSlack() {
+    ReflectionTestUtils.setField(watcher, "sweepWatermark", Instant.now().plus(SLACK));
   }
 
   private static org.mockito.ArgumentMatcher<Path> named(String name) {
@@ -72,54 +75,11 @@ class StagingDirectoryWatcherTest {
   @Test
   void symlinkedStagingRootIsScannedOnStartup() throws Exception {
     Path[] p = realAndLink();
-    Files.writeString(Files.createDirectories(p[0].resolve("npr")).resolve("feed.xml"), "x");
+    Files.writeString(Files.createDirectories(p[0].resolve("npr")).resolve("story.html"), "x");
 
     newWatcher(p[1], 0).start();
 
-    verify(ingestion, timeout(10_000)).ingest(argThat(named("feed.xml")), eq("startup"));
-  }
-
-  @Test
-  void stopDuringWatchRegistrationEndsItCleanly() throws Exception {
-    Path[] p = realAndLink();
-    for (int i = 0; i < 200; i++) {
-      Files.createDirectories(p[0].resolve("src" + i));
-    }
-    newWatcher(p[1], 0).start();
-    watcher.stop();
-
-    // Whether stop() lands before, during or after the walk, registration must finish, not hang.
-    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isBetween(0, 201);
-  }
-
-  @Test
-  void symlinkedStagingRootStillWatchesPerSourceDirectories() throws Exception {
-    Path[] p = realAndLink();
-    Path npr = Files.createDirectories(p[0].resolve("npr"));
-    assertThat(startSettled(p[1])).isEqualTo(2); // staging root + npr
-
-    Files.writeString(npr.resolve("feed.xml"), "fresh");
-
-    // macOS' polling WatchService can take ~10s to notice; the old bug never delivered at all.
-    verify(ingestion, timeout(45_000)).ingest(argThat(named("feed.xml")), eq("watcher"));
-  }
-
-  @Test
-  void unwatchedSourceGetsNoWatchButIsStillScannedAndSwept() throws Exception {
-    Path[] p = realAndLink();
-    Files.createDirectories(p[0].resolve("npr"));
-    Path wiki = Files.createDirectories(p[0].resolve("memory-alpha/nested"));
-    Files.writeString(wiki.resolve("Spock.md"), "x");
-
-    newWatcher(p[1], "memory-alpha", 0).start();
-
-    // staging root + npr only: memory-alpha and memory-alpha/nested are left unwatched
-    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isEqualTo(2);
-    verify(ingestion).ingest(argThat(named("Spock.md")), eq("startup"));
-
-    Files.writeString(wiki.resolve("Kirk.md"), "x");
-    watcher.sweep();
-    verify(ingestion).ingest(argThat(named("Kirk.md")), eq("sweep"));
+    verify(ingestion, timeout(10_000)).ingest(argThat(named("story.html")), eq("startup"));
   }
 
   @Test
@@ -132,12 +92,11 @@ class StagingDirectoryWatcherTest {
   }
 
   @Test
-  void sweepIngestsFilesChangedSinceStartupInDirectoriesTheWatcherNeverRegistered()
-      throws Exception {
+  void sweepIngestsFilesChangedSinceStartupInNewDirectories() throws Exception {
     Path[] p = realAndLink();
     startSettled(p[1]);
 
-    // Created after startup, so it is in no watch registration (HTTrack-style new subdirectory).
+    // Created after startup (HTTrack-style new subdirectory).
     Path late = Files.createDirectories(p[0].resolve("wookieepedia/wiki")).resolve("Page.html");
     Files.writeString(late, "content");
 
@@ -151,12 +110,26 @@ class StagingDirectoryWatcherTest {
     Path[] p = realAndLink();
     Path old = Files.createDirectories(p[0].resolve("npr")).resolve("old.xml");
     Files.writeString(old, "old");
-    Files.setLastModifiedTime(old, FileTime.from(Instant.now().minus(Duration.ofDays(1))));
     startSettled(p[1]);
+    afterTheSlack();
 
     watcher.sweep();
 
     verify(ingestion, never()).ingest(argThat(named("old.xml")), eq("sweep"));
+  }
+
+  @Test
+  void sweepFindsAFileCopiedInWithItsOldModificationTime() throws Exception {
+    Path[] p = realAndLink();
+    startSettled(p[1]);
+    Path copied = Files.createDirectories(p[0].resolve("npr")).resolve("copied.xml");
+    Files.writeString(copied, "copied");
+    // cp -p / rsync -a: an old modification time, but the status-change time is now.
+    Files.setLastModifiedTime(copied, FileTime.from(Instant.now().minus(Duration.ofDays(30))));
+
+    watcher.sweep();
+
+    verify(ingestion).ingest(argThat(named("copied.xml")), eq("sweep"));
   }
 
   @Test
@@ -165,11 +138,10 @@ class StagingDirectoryWatcherTest {
     startSettled(p[1]);
     Path f = Files.createDirectories(p[0].resolve("npr")).resolve("a.xml");
     Files.writeString(f, "a");
-    // Backdate beyond the slack window so only the first sweep can see it.
     watcher.sweep();
     verify(ingestion).ingest(argThat(named("a.xml")), eq("sweep"));
 
-    Files.setLastModifiedTime(f, FileTime.from(Instant.now().minus(Duration.ofHours(1))));
+    afterTheSlack();
     watcher.sweep();
 
     verify(ingestion).ingest(argThat(named("a.xml")), eq("sweep")); // still exactly once
@@ -186,15 +158,13 @@ class StagingDirectoryWatcherTest {
     Files.writeString(src.resolve("feed.xml.sha256"), "abc");
     Path cache = Files.createDirectories(p[0].resolve("memory-alpha/hts-cache"));
     Files.writeString(cache.resolve("new.zip.html"), "cache");
-    Path stale = src.resolve("Stale.html");
-    Files.writeString(stale, "stale");
-    Files.setLastModifiedTime(stale, FileTime.from(fetchStart.minus(Duration.ofDays(2))));
 
     int n = watcher.ingestRecentlyModified("memory-alpha", fetchStart);
 
     assertThat(n).isEqualTo(1);
     verify(ingestion).ingest(argThat(named("New.html")), eq("fetch"));
-    verify(ingestion, never()).ingest(argThat(named("Stale.html")), any());
+    // Files changed before the fetch (less the slack) are left out.
+    assertThat(watcher.ingestRecentlyModified("memory-alpha", Instant.now().plus(SLACK))).isZero();
     verify(ingestion, never()).ingest(argThat(named("Partial.html.tmp")), any());
     verify(ingestion, never()).ingest(argThat(named("new.zip.html")), any());
   }
@@ -212,9 +182,9 @@ class StagingDirectoryWatcherTest {
     Path variant = Files.writeString(wiki.resolve("Han_Solo3e7e.html"), "x");
     Path orphan = Files.writeString(wiki.resolve("Decade.html"), "x");
 
-    assertThat(StagingDirectoryWatcher.isHttrackVariant(variant)).isFalse();
+    assertThat(StagingScanner.isHttrackVariant(variant)).isFalse();
     Files.writeString(wiki.resolve("Han_Solo.html"), "x");
-    assertThat(StagingDirectoryWatcher.isHttrackVariant(variant)).isTrue();
-    assertThat(StagingDirectoryWatcher.isHttrackVariant(orphan)).isFalse();
+    assertThat(StagingScanner.isHttrackVariant(variant)).isTrue();
+    assertThat(StagingScanner.isHttrackVariant(orphan)).isFalse();
   }
 }

@@ -83,7 +83,8 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.reconcile-interval-minutes` | `60` | Reconcile at startup and then this often; `0` disables (see "Deleted and failed files") |
 | `ingest.max-attempts` | `3` | Failed ingests of the same content after which only a manual run (or a change to the file) retries it |
 | `ingest.parse-timeout-seconds` | `120` | Longest a Tika parse of one file may take in all (opening plus every read); a timeout is a failed ingest; `0` disables |
-| `ingest.unwatched-dirs` | the dump wikis + `arrowverse` | Sources that get no file watch (still scanned, swept and ingested after a fetch). Keeps ~1.1M wiki files out of the macOS watch service's 2s poll |
+| `ingest.rss.retention-days` | `90` | How long an RSS item document is kept after it was published (see "RSS history") |
+| `ingest.csv-max-bytes` | `20971520` | Largest `.csv` ingested (as text); a bigger one is skipped |
 | `fetch.long-running-sources` | the HTTrack mirrors | Sources on the separate long-running fetch lane. **A new HTTrack mirror source must be added here** or it will share (and block) the RSS lane |
 | `fetch.timeout-seconds` | `600` | Kill a quick-lane fetch (RSS curl, InfoQ articles) that runs longer than this. Was 1800, which let one hung script hold the lane for half an hour |
 | `fetch.long-timeout-seconds` | `259200` | Same, for the long-running lane (72h) |
@@ -98,30 +99,26 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 
 ## How files get ingested
 
-Several independent paths feed the same ingest, because no single one is reliable (the JDK
-`WatchService` only sees directories that existed at startup, can overflow, and is polling-based
-on macOS):
+`StagingScanner` walks the staging tree; there is no file watch. Five ways in:
 
-1. **Startup scan** — walks the whole staging tree once at boot (`trigger=startup`), in the background
-   after watch registration (below), so neither delays the web server.
-2. **WatchService** — live `ENTRY_CREATE`/`ENTRY_MODIFY` events (`trigger=watcher`). Watches are
-   registered on a background thread (`ingest-watch-register`). On macOS the JDK watch service is
-   polling-based: registering reads every file's attributes, and every watched directory's files
-   are re-read every 2s (hard-coded in JDK 25; the sensitivity modifiers are ignored), so the big
-   wiki sources are left out via `ingest.unwatched-dirs`. Only events of those two kinds
-   are acted on (an `OVERFLOW` event has no path and triggers an immediate sweep);
-   a failure handling one event is logged and the loop continues.
-3. **Post-fetch ingest** — when a feed script exits 0, `FetchService` ingests the files that script
-   just wrote (`trigger=fetch`). This is what makes RSS and HTTrack output land even when no
-   file-system event arrives (e.g. HTTrack's new subdirectories).
-4. **Periodic sweep** — every `ingest.sweep-interval-minutes`, ingest anything modified since the
-   previous sweep (`trigger=sweep`; file times only, so an idle sweep is cheap). It also restarts
-   the poll-loop thread if it has died. This is the watchdog: nothing fetched can sit unprocessed
-   for longer than one sweep interval.
-5. **Manual** — `POST /ingest/run/{source}` / the UI (`trigger=manual`).
-6. **Reconcile** — at startup and every `ingest.reconcile-interval-minutes`, `StagingReconciler`
-   retries files whose last ingest failed (`trigger=retry`) and removes deleted files (see
-   "Deleted and failed files").
+1. **Startup scan:** walks the whole staging tree once at boot (`trigger=startup`), in the
+   background so it doesn't delay the web server.
+2. **Post-fetch ingest:** when a feed script exits 0, `FetchService` ingests the files that script
+   just changed (`trigger=fetch`).
+3. **Periodic sweep:** every `ingest.sweep-interval-minutes`, ingest anything changed since the
+   previous sweep (`trigger=sweep`). "Changed" means a newer modification time or a newer
+   status-change time (ctime). So a file copied or moved in with its old mtime kept (`cp -p`,
+   `rsync -a`, `mv`) is still found. Only file times are read, so an idle sweep is cheap. Anything
+   that arrives other than through a fetch script lands within one sweep interval.
+4. **Manual:** `POST /ingest/run/{source}` or the UI (`trigger=manual`).
+5. **Reconcile:** at startup and every `ingest.reconcile-interval-minutes`, `StagingReconciler`
+   retries files whose last ingest failed (`trigger=retry`) and removes deleted files and deleted
+   source folders (see "Deleted and failed files").
+
+Until 2026-11-22 a JDK `WatchService` also fed live events (`trigger=watcher`). It only saw
+directories that existed at startup and could overflow. On macOS it polled every watched
+directory's files every 2s, so the wiki sources needed `ingest.unwatched-dirs`. The post-fetch
+ingest and the sweep already covered everything it did, so it was removed (ingest-watcher#4).
 
 All paths are safe to overlap: `IngestionService` serializes per file (striped locks) and skips
 content whose SHA-256 sidecar matches (see "Document identity and dedupe"). The sidecar is
@@ -130,15 +127,22 @@ rather than recorded as done.
 
 ### Deleted and failed files
 
-None of the paths above sees a file disappear (the watcher acts on create/modify only), so
-`StagingReconciler` walks the sidecars instead, at startup and every
+None of the paths above sees a file disappear, so `StagingReconciler` walks the sidecars instead, at startup and every
 `ingest.reconcile-interval-minutes` (60):
 
 - **Deleted file:** a `.sha256` or `.failed` sidecar whose file is gone means the file was deleted
   (an article `--prune`d from a wiki dump, a page dropped from a mirror). Every point with that
   `path` is deleted (`ChunkStore.deleteByPath`) and the sidecars too; if Qdrant is down they are
-  kept and the next pass tries again. A whole source folder deleted at once takes its sidecars
-  with it, so its points are **not** removed (delete them by `source` in Qdrant by hand).
+  kept and the next pass tries again.
+- **Deleted source folder:** a whole source folder deleted at once takes its sidecars with it, so
+  the walk can't see its files. Instead the reconcile lists the `source` values stored in Qdrant
+  (a facet over the keyword index, `ChunkStore.storedSources`) and compares them with the folders
+  under staging. A source with no folder on two passes in a row (an hour apart) has every point
+  deleted by `source` (WARN "removed every point of deleted source"). The two passes guard against
+  a brief rename or re-create. Nothing is removed while staging holds no source folder at all, to
+  guard against an empty mount point. The `root` source (files directly in staging) is never
+  removed this way. A deleted *subfolder* inside a source still loses its sidecars along with its
+  files, so its points stay: delete them by `path` prefix in Qdrant by hand.
 - **Failed file:** a failed or empty ingest (no text extracted, Tika error, Tika parse over
   `ingest.parse-timeout-seconds`, Qdrant down) writes `<file>.failed` — `<collection> <sha256>
   <attempts>` — next to the file. The reconcile retries such files, because the sweep only sees
@@ -160,18 +164,26 @@ On a changed file `IngestionService` upserts the new version's chunks under ids 
 replaces its old chunks instead of adding a new copy. A failed ingest deletes whatever it had
 written and leaves the previous version searchable.
 
-A chunk whose exact text (`text_hash`, SHA-256) is already stored for another document is not
-written again (metric `ingest.segments.deduplicated`). Trade-off: if the document that owns such a
-chunk changes, other documents regain it only when they are re-ingested themselves.
+A chunk text (`text_hash`, SHA-256) repeated within one document is stored once (metric
+`ingest.segments.deduplicated`). Chunks are **not** deduplicated across documents (since
+2026-11-22, ingest-watcher#4). That skipped a chunk already stored for another document, which
+gave it to whichever document came first, and the rest lost it when that document changed or was
+deleted. It also saved almost nothing once HTML was reduced to the article body: 14 of 5,314
+chunks. `text_hash` is still written and indexed.
 
 HTML is reduced to the article body before chunking (`DocumentParser`: MediaWiki
 `div.mw-parser-output`, else InfoQ's `div.article__data` — every one on the page, since podcasts
 split summary and transcript — else `main`/`article`, with nav/header/footer/TOC/nav boxes removed).
-HTTrack query-variant files (`<name><4 hex>.html` next to `<name>.html`) are skipped by the watcher.
+HTTrack query-variant files (`<name><4 hex>.html` next to `<name>.html`) are skipped by the scanner.
+
+Skipped by extension: images, media, archives, `.pdf` (ingest-watcher#3), `.tsv` (the IMDb dumps,
+gigabytes each), `.js`/`.css`, logs and temp files. `.csv` is read as text, one row per line,
+up to `ingest.csv-max-bytes` (20 MB); a bigger one is a data dump, not a document.
 
 `ChunkStore.ensureCollection` runs at startup. It creates the collection if it is missing
 (vectors on disk, int8 scalar quantization kept in RAM, 4 segments) and keyword payload indexes on
-`path`, `text_hash` and `source`. Delete-by-path and the dedupe lookup depend on these indexes.
+`path`, `text_hash` and `source`. Delete-by-path, delete-by-source and the source facet depend on
+these indexes.
 
 Before this scheme, the old `documents` collection grew to 31M points, about 70–80% of them
 duplicates: wiki chrome repeated on every page, HTTrack variants, and a full copy per re-crawl.
@@ -303,6 +315,8 @@ Add `scripts/feeds/{source}.sh`. It must call one of the base scripts:
 #!/bin/bash
 ~/ingest/scripts/fetch-rss.sh https://example.com/feed.xml ~/ingest/staging/{source}
 ```
+Each item becomes its own document after the fetch (see "RSS history" below); `feed.xml` itself
+is not ingested.
 
 **RSS feed whose items are only summaries — fetch the full articles** (`infoq-ai`, `infoq-java`):
 ```bash
@@ -326,10 +340,8 @@ Don't add a `curl …/ingest/run/{source}` line: ingestion of the mirrored files
 below), and a trailing `curl` would also replace the script's exit status with `curl`'s, hiding a
 failed mirror from `FetchService`. Add the new source to `fetch.long-running-sources` instead.
 
-> **WatchService limitation:** `StagingDirectoryWatcher` registers directories at startup only,
-> so HTTrack's mid-mirror subdirectories (and a brand-new source's directory) are never watched.
-> This is covered by the post-fetch ingest (runs when the script exits 0) and the periodic sweep,
-> so feed scripts need no explicit ingest call and a new source needs no app restart.
+> The post-fetch ingest (runs when the script exits 0) and the periodic sweep pick up the new
+> files, so feed scripts need no explicit ingest call and a new source needs no app restart.
 
 The base scripts write `~/ingest/status/{source}.last_run` when they finish, which makes the
 source appear on the dashboard. `fetch-rss.sh` writes it only if the download succeeded (and moves
@@ -362,6 +374,33 @@ Reinstall on the server:
 crontab ~/ingest/scripts/crontab.txt
 ```
 
+## RSS history: one document per feed item
+
+`fetch-rss.sh` replaces `<source>/feed.xml` on every fetch, so the file only ever holds the
+current window. After each successful fetch, `FeedSplitter` (in `FetchService`, before the
+post-fetch ingest) parses `feed.xml` with Rome and writes each item as
+`<source>/items/<id>.md` (ingest-watcher#2):
+
+- **Id:** the first 16 hex characters of the SHA-256 of the item's guid, else its link, else its
+  title. A re-fetched item keeps its file, and an item already written is never rewritten.
+- **File:** `# Title`, then `Source:`, `Published:` (RFC 3339 UTC; the publish or update time,
+  else the time it was first seen), `Link:`, `Author:` and `Categories:` lines, then the item's
+  content or description (whichever is longer), reduced from HTML to text (`FeedItem`).
+- **Payload:** every chunk of an item carries `published_at` and `link` (rag-common's
+  `RagContract`). `published_at` has a datetime index (`DATETIME_INDEXED`), so a reader can filter
+  on "published since yesterday". An item is a document however short it is (the 500-character
+  floor doesn't apply to `<source>/items/*.md`).
+- **Retention:** items published more than `ingest.rss.retention-days` (90) ago are not written,
+  and existing ones are deleted after each fetch of their feed, along with their points. A feed
+  that is no longer fetched keeps its items.
+- **The old feed document:** `StagingScanner` skips `<source>/feed.xml`. The points it left from
+  before items existed are removed the first time that feed is split (`IngestionService.forget`).
+  A `feed.xml` deeper in a mirror is an ordinary page.
+- **Failure:** a feed Rome can't parse is logged (WARN) and leaves the items as they were.
+
+With `ingest.afm.enabled`, each item gets its own summary and keywords, about 2.3 s per new item.
+This fixes the one-summary-per-whole-feed problem from ingest-watcher#1.
+
 ## Summaries and keywords (Apple's on-device model, off by default)
 
 With `ingest.afm.enabled=true`, `DocumentAnnotator` asks the router's `apple` model two plain-text
@@ -384,6 +423,9 @@ doesn't reliably honor `max_tokens` with guided generation (spock#2).
 ```
 src/main/java/com/lantz/ingest/
 ├── IngestWatcherApplication.java
+├── feed/
+│   ├── FeedItem.java                One RSS/Atom item as <source>/items/<id>.md; reads its header
+│   └── FeedSplitter.java            After a fetch: feed.xml → item files, prunes old items
 ├── afm/
 │   ├── DocumentAnnotator.java       Summary + keywords per document (off by default), paced
 │   └── RouterAppleClient.java       One plain-text question to the router's `apple` alias
@@ -411,12 +453,13 @@ src/main/java/com/lantz/ingest/
 │   │                                /ingest/run/{source}
 │   └── IngestStatusService.java     Writes {source}.last_run timestamp files
 └── watcher/
-    └── StagingDirectoryWatcher.java WatchService loop, startup scan, runSource, post-fetch
-                                     ingestRecentlyModified and the periodic sweep (all share
-                                     ingestTree: skips hts-cache/excluded subtrees, survives
-                                     unreadable and race-deleted files)
+    └── StagingScanner.java          Startup scan, runSource, post-fetch ingestRecentlyModified
+                                     and the periodic sweep (all share ingestTree: skips
+                                     hts-cache/excluded subtrees, survives unreadable and
+                                     race-deleted files)
     StagingReconciler.java           Startup + periodic pass over the sidecars: removes deleted
-                                     files' points, retries failed files
+                                     files' points, retries failed files; removes the points of
+                                     deleted source folders
 ```
 
 ## API endpoints

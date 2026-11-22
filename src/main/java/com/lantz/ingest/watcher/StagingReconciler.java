@@ -2,6 +2,7 @@ package com.lantz.ingest.watcher;
 
 import com.lantz.ingest.hash.ChangeDetector;
 import com.lantz.ingest.service.IngestionService;
+import com.lantz.ingest.store.ChunkStore;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
@@ -11,9 +12,12 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,7 +34,11 @@ import org.springframework.stereotype.Component;
  *   <li>a {@code .failed} sidecar: the file's last ingest failed or found no text, and the sweep
  *       only sees newly modified files, so it is retried ({@code trigger=retry}). {@code
  *       IngestionService} stops retrying after {@code ingest.max-attempts} failures of the same
- *       content.
+ *       content;
+ *   <li>a {@code source} in Qdrant with no folder under staging: the whole source folder was
+ *       deleted, taking its sidecars with it, so the walk above can't see its files. Its points are
+ *       removed once the folder has been missing on two passes in a row, and never while staging
+ *       holds no source folder at all (an empty mount point).
  * </ul>
  */
 @Component
@@ -43,27 +51,38 @@ public class StagingReconciler {
    *
    * @param removed deleted files whose points and sidecars were removed
    * @param retried failed files handed to the ingest again
+   * @param removedSources deleted source folders whose points were removed
    */
-  record Result(int removed, int retried) {}
+  record Result(int removed, int retried, int removedSources) {}
+
+  /** Source of files directly in the staging root; it has no folder of its own. */
+  private static final String ROOT_SOURCE = "root";
 
   private final IngestionService ingestionService;
+  private final ChunkStore store;
   private final Path stagingDir;
   private final long intervalMinutes;
   private ScheduledExecutorService scheduler;
+
+  /** Sources found in Qdrant without a staging folder on the previous pass. */
+  private Set<String> missingLastPass = Set.of();
 
   /**
    * Creates the reconciler.
    *
    * @param ingestionService removes deleted files and retries failed ones
+   * @param store lists the stored sources and deletes a deleted source's points
    * @param stagingDir staging root, bound from {@code ingest.staging-dir}; may be a symlink
    * @param intervalMinutes minutes between passes, bound from {@code
    *     ingest.reconcile-interval-minutes}; zero or negative disables reconciling
    */
   public StagingReconciler(
       IngestionService ingestionService,
+      ChunkStore store,
       @Value("${ingest.staging-dir}") String stagingDir,
       @Value("${ingest.reconcile-interval-minutes:60}") long intervalMinutes) {
     this.ingestionService = ingestionService;
+    this.store = store;
     this.stagingDir = Path.of(stagingDir);
     this.intervalMinutes = intervalMinutes;
   }
@@ -109,7 +128,7 @@ public class StagingReconciler {
   Result reconcile() throws IOException {
     if (!Files.isDirectory(stagingDir)) {
       log.warn("StagingReconciler: staging dir {} is not available", stagingDir);
-      return new Result(0, 0);
+      return new Result(0, 0, 0);
     }
     int[] counts = new int[2];
     Files.walkFileTree(
@@ -141,7 +160,7 @@ public class StagingReconciler {
             return FileVisitResult.CONTINUE;
           }
         });
-    Result result = new Result(counts[0], counts[1]);
+    Result result = new Result(counts[0], counts[1], removeDeletedSources());
     if (result.removed() > 0 || result.retried() > 0) {
       log.info(
           "StagingReconciler: removed {} deleted files, rechecked {} failed ones",
@@ -149,5 +168,55 @@ public class StagingReconciler {
           result.retried());
     }
     return result;
+  }
+
+  /**
+   * Removes the points of sources whose staging folder has been gone for two passes in a row (see
+   * the class comment). A Qdrant failure is logged and leaves everything for the next pass.
+   *
+   * @return the number of sources whose points were removed
+   * @throws IOException if the staging root can't be listed
+   */
+  private int removeDeletedSources() throws IOException {
+    Set<String> folders = new HashSet<>();
+    try (Stream<Path> children = Files.list(stagingDir)) {
+      children.filter(Files::isDirectory).forEach(dir -> folders.add(dir.getFileName().toString()));
+    }
+    if (folders.isEmpty()) {
+      log.warn("StagingReconciler: {} holds no source folders; not removing any", stagingDir);
+      missingLastPass = Set.of();
+      return 0;
+    }
+    Set<String> missing;
+    try {
+      missing = new HashSet<>(store.storedSources());
+    } catch (Exception e) {
+      log.warn("StagingReconciler: could not list the stored sources -- {}", e.getMessage());
+      return 0;
+    }
+    missing.removeAll(folders);
+    missing.remove(ROOT_SOURCE);
+    int removed = 0;
+    Set<String> stillMissing = new HashSet<>();
+    for (String source : missing) {
+      if (!missingLastPass.contains(source)) {
+        log.info(
+            "StagingReconciler: source '{}' has points but no staging folder; removing them on the"
+                + " next pass if it is still gone",
+            source);
+        stillMissing.add(source);
+        continue;
+      }
+      try {
+        store.deleteBySource(source);
+        removed++;
+        log.warn("StagingReconciler: removed every point of deleted source '{}'", source);
+      } catch (Exception e) {
+        stillMissing.add(source);
+        log.warn("StagingReconciler: could not remove source '{}' -- {}", source, e.getMessage());
+      }
+    }
+    missingLastPass = stillMissing;
+    return removed;
   }
 }

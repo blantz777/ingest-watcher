@@ -1,7 +1,8 @@
 package com.lantz.ingest.service;
 
+import com.lantz.ingest.feed.FeedSplitter;
 import com.lantz.ingest.status.IngestActivityTracker;
-import com.lantz.ingest.watcher.StagingDirectoryWatcher;
+import com.lantz.ingest.watcher.StagingScanner;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +37,7 @@ import org.springframework.stereotype.Service;
  * timeout so one hung {@code curl} cannot wedge its lane forever.
  *
  * <p>When a script exits 0 the freshly written files are ingested immediately via {@link
- * StagingDirectoryWatcher#ingestRecentlyModified}, rather than relying on a file-system event
- * (which is lost for directories created after startup and can be missed or delayed on macOS).
+ * StagingScanner#ingestRecentlyModified}, not at the next sweep.
  */
 @Service
 public class FetchService {
@@ -46,7 +46,8 @@ public class FetchService {
 
   private final Path scriptDir;
   private final IngestActivityTracker tracker;
-  private final StagingDirectoryWatcher watcher;
+  private final StagingScanner scanner;
+  private final FeedSplitter feedSplitter;
   private final Set<String> longRunning;
   private final long quickTimeoutSeconds;
   private final long longTimeoutSeconds;
@@ -79,7 +80,8 @@ public class FetchService {
    * @param scriptDir directory scanned for {@code {source}.sh} feed scripts, bound from {@code
    *     fetch.script-dir}
    * @param tracker activity tracker updated as fetches start and finish
-   * @param watcher used to ingest a source's freshly fetched files once its script succeeds
+   * @param scanner used to ingest a source's freshly fetched files once its script succeeds
+   * @param feedSplitter splits a fetched RSS feed into one file per item, before that ingest
    * @param longRunningSources comma-separated sources that run on the long-running lane, bound from
    *     {@code fetch.long-running-sources}
    * @param quickTimeoutSeconds timeout for quick-lane fetches, bound from {@code
@@ -90,7 +92,8 @@ public class FetchService {
   public FetchService(
       @Value("${fetch.script-dir:${user.home}/ingest/scripts}") String scriptDir,
       IngestActivityTracker tracker,
-      StagingDirectoryWatcher watcher,
+      StagingScanner scanner,
+      FeedSplitter feedSplitter,
       @Value(
               "${fetch.long-running-sources:spring-docs,langchain4j-docs,baeldung,anthropic-doc,"
                   + "qdrant-doc,spring-ai-docs,memory-alpha,wookieepedia,arrowverse,"
@@ -100,7 +103,8 @@ public class FetchService {
       @Value("${fetch.long-timeout-seconds:259200}") long longTimeoutSeconds) {
     this.scriptDir = Path.of(scriptDir);
     this.tracker = tracker;
-    this.watcher = watcher;
+    this.scanner = scanner;
+    this.feedSplitter = feedSplitter;
     this.longRunning =
         Arrays.stream(longRunningSources.split(","))
             .map(String::strip)
@@ -255,7 +259,8 @@ public class FetchService {
 
   private void ingestFetched(String source, Instant startedAt) {
     try {
-      int count = watcher.ingestRecentlyModified(source, startedAt);
+      feedSplitter.split(source);
+      int count = scanner.ingestRecentlyModified(source, startedAt);
       log.info("FetchService: post-fetch ingest for '{}' processed {} files", source, count);
     } catch (Exception e) {
       // The periodic sweep will pick these files up; don't let this fail the fetch bookkeeping.

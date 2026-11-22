@@ -9,7 +9,7 @@ Runs on mini3 (`10.0.1.248:8081`). Dashboard: [http://10.0.1.248:8081/](http://1
 ## How it works
 
 1. Feed scripts in `scripts/feeds/` download content into `~/ingest/staging/{source}/`
-2. The file watcher detects new or changed files
+2. The post-fetch ingest (or the periodic sweep) finds new or changed files
 3. Apache Tika extracts plain text; unchanged files are skipped via SHA-256 sidecars
 4. Text is chunked, embedded, and upserted into Qdrant
 5. A `.last_run` timestamp is written to `~/ingest/status/{source}.last_run`

@@ -9,8 +9,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
+import com.lantz.ingest.feed.FeedSplitter;
 import com.lantz.ingest.status.IngestActivityTracker;
-import com.lantz.ingest.watcher.StagingDirectoryWatcher;
+import com.lantz.ingest.watcher.StagingScanner;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,7 +25,8 @@ class FetchServiceTest {
 
   @TempDir Path scripts;
 
-  private final StagingDirectoryWatcher watcher = mock(StagingDirectoryWatcher.class);
+  private final StagingScanner scanner = mock(StagingScanner.class);
+  private final FeedSplitter splitter = mock(FeedSplitter.class);
   private final IngestActivityTracker tracker = new IngestActivityTracker();
   private FetchService service;
 
@@ -35,7 +37,7 @@ class FetchServiceTest {
 
   private FetchService newService(long quickTimeout, long longTimeout) {
     return new FetchService(
-        scripts.toString(), tracker, watcher, "mirror", quickTimeout, longTimeout);
+        scripts.toString(), tracker, scanner, splitter, "mirror", quickTimeout, longTimeout);
   }
 
   private void script(String name, String body) throws IOException {
@@ -56,7 +58,8 @@ class FetchServiceTest {
 
     assertThat(service.fetchAsync("npr")).isTrue();
 
-    verify(watcher, timeout(10_000)).ingestRecentlyModified(eq("npr"), any(Instant.class));
+    verify(scanner, timeout(10_000)).ingestRecentlyModified(eq("npr"), any(Instant.class));
+    verify(splitter).split("npr");
     assertThat(lastStatus("npr")).isEqualTo("ok");
   }
 
@@ -67,7 +70,8 @@ class FetchServiceTest {
     service.fetchAsync("bbc");
 
     await().atMost(Duration.ofSeconds(10)).until(() -> "error:3".equals(lastStatus("bbc")));
-    verify(watcher, never()).ingestRecentlyModified(eq("bbc"), any());
+    verify(scanner, never()).ingestRecentlyModified(eq("bbc"), any());
+    verify(splitter, never()).split("bbc");
   }
 
   @Test
@@ -95,8 +99,8 @@ class FetchServiceTest {
 
     await().atMost(Duration.ofSeconds(20)).until(() -> "timeout".equals(lastStatus("hang")));
     await().atMost(Duration.ofSeconds(10)).until(() -> "ok".equals(lastStatus("after")));
-    verify(watcher, never()).ingestRecentlyModified(eq("hang"), any());
-    verify(watcher, timeout(5_000)).ingestRecentlyModified(eq("after"), any());
+    verify(scanner, never()).ingestRecentlyModified(eq("hang"), any());
+    verify(scanner, timeout(5_000)).ingestRecentlyModified(eq("after"), any());
   }
 
   @Test
@@ -117,7 +121,7 @@ class FetchServiceTest {
   @Test
   void postFetchIngestFailureDoesNotBreakBookkeepingOrTheLane() throws Exception {
     org.mockito.Mockito.doThrow(new IOException("boom"))
-        .when(watcher)
+        .when(scanner)
         .ingestRecentlyModified(eq("npr"), any());
     script("npr", "echo ok");
 
@@ -148,14 +152,16 @@ class FetchServiceTest {
   @Test
   void availableSourcesIsEmptyWhenTheScriptDirIsMissingOrUnreadable() throws Exception {
     FetchService missing =
-        new FetchService(scripts.resolve("nope").toString(), tracker, watcher, "", 30, 30);
+        new FetchService(
+            scripts.resolve("nope").toString(), tracker, scanner, splitter, "", 30, 30);
     assertThat(missing.availableSources()).isEmpty();
 
     Path locked = Files.createDirectory(scripts.resolve("locked"));
     Files.setPosixFilePermissions(
         locked, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
     try {
-      FetchService unreadable = new FetchService(locked.toString(), tracker, watcher, "", 30, 30);
+      FetchService unreadable =
+          new FetchService(locked.toString(), tracker, scanner, splitter, "", 30, 30);
       assertThat(unreadable.availableSources()).isEmpty();
     } finally {
       Files.setPosixFilePermissions(
@@ -166,7 +172,7 @@ class FetchServiceTest {
   @Test
   void blankLongRunningEntriesAreIgnoredAndZeroTimeoutsDisableTheWatchdog() throws Exception {
     FetchService svc =
-        new FetchService(scripts.toString(), tracker, watcher, " mirror, ,,other ", 0, 0);
+        new FetchService(scripts.toString(), tracker, scanner, splitter, " mirror, ,,other ", 0, 0);
     script("mirror", "echo long");
     script("npr", "echo quick");
 
@@ -180,7 +186,7 @@ class FetchServiceTest {
   @Test
   void scriptThatCannotBeStartedIsRecordedAsAnError() throws Exception {
     FetchService failing =
-        new FetchService(scripts.toString(), tracker, watcher, "mirror", 30, 30) {
+        new FetchService(scripts.toString(), tracker, scanner, splitter, "mirror", 30, 30) {
           @Override
           Process startProcess(ProcessBuilder pb) throws IOException {
             assertThat(pb.environment()).containsEntry("SOURCE", "npr");
@@ -192,7 +198,7 @@ class FetchServiceTest {
     failing.fetchAsync("npr");
 
     await().atMost(Duration.ofSeconds(10)).until(() -> "error".equals(lastStatus("npr")));
-    verify(watcher, never()).ingestRecentlyModified(eq("npr"), any());
+    verify(scanner, never()).ingestRecentlyModified(eq("npr"), any());
     await().atMost(Duration.ofSeconds(5)).until(() -> failing.fetchAsync("npr"));
   }
 

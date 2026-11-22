@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.lantz.ingest.service.FetchService;
-import com.lantz.ingest.watcher.StagingDirectoryWatcher;
+import com.lantz.ingest.watcher.StagingScanner;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,7 +22,7 @@ class IngestStatusControllerTest {
 
   @TempDir Path statusDir;
 
-  private final StagingDirectoryWatcher watcher = mock(StagingDirectoryWatcher.class);
+  private final StagingScanner scanner = mock(StagingScanner.class);
   private final FetchService fetchService = mock(FetchService.class);
   private final IngestActivityTracker tracker = new IngestActivityTracker();
   private IngestStatusController controller;
@@ -33,7 +33,7 @@ class IngestStatusControllerTest {
   }
 
   private IngestStatusController newController(Path dir) {
-    return new IngestStatusController(dir.toString(), watcher, tracker, fetchService);
+    return new IngestStatusController(dir.toString(), scanner, tracker, fetchService);
   }
 
   @Test
@@ -86,7 +86,7 @@ class IngestStatusControllerTest {
   @SuppressWarnings("unchecked")
   @Test
   void activityReportsActiveWorkAndLogs() {
-    tracker.started("/s/npr/a.xml", "npr", "watcher");
+    tracker.started("/s/npr/a.xml", "npr", "scanner");
     tracker.fetchStarted("bbc");
     tracker.finished("/s/npr/b.xml", "npr", "sweep", java.time.Instant.EPOCH, "ok", 3);
     tracker.fetchFinished("cnn", java.time.Instant.EPOCH, "error:1");
@@ -97,7 +97,7 @@ class IngestStatusControllerTest {
     assertThat(active)
         .containsEntry("file", "/s/npr/a.xml")
         .containsEntry("source", "npr")
-        .containsEntry("trigger", "watcher")
+        .containsEntry("trigger", "scanner")
         .containsKey("startedAt");
     Map<String, Object> fetch = (Map<String, Object>) activity.get("activeFetch");
     assertThat(fetch).containsEntry("source", "bbc").containsKey("startedAt");
@@ -152,7 +152,7 @@ class IngestStatusControllerTest {
 
   @Test
   void runReportsTheNumberOfFilesProcessed() throws Exception {
-    when(watcher.runSource("npr")).thenReturn(7);
+    when(scanner.runSource("npr")).thenReturn(7);
 
     ResponseEntity<Map<String, Object>> resp = controller.run("npr");
 
@@ -162,7 +162,7 @@ class IngestStatusControllerTest {
 
   @Test
   void runFailureIsAServerError() throws Exception {
-    when(watcher.runSource("npr")).thenThrow(new IOException("walk failed"));
+    when(scanner.runSource("npr")).thenThrow(new IOException("walk failed"));
 
     ResponseEntity<Map<String, Object>> resp = controller.run("npr");
 
@@ -172,7 +172,7 @@ class IngestStatusControllerTest {
 
   @Test
   void runOfASourceOutsideStagingIsABadRequest() throws Exception {
-    when(watcher.runSource("/etc")).thenThrow(new IllegalArgumentException("Not a source"));
+    when(scanner.runSource("/etc")).thenThrow(new IllegalArgumentException("Not a source"));
 
     ResponseEntity<Map<String, Object>> resp = controller.run("/etc");
 

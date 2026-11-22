@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,7 +19,6 @@ import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
 import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
-import io.qdrant.client.ValueFactory;
 import io.qdrant.client.grpc.Collections.CollectionConfig;
 import io.qdrant.client.grpc.Collections.CollectionInfo;
 import io.qdrant.client.grpc.Collections.CollectionOperationResponse;
@@ -32,12 +30,11 @@ import io.qdrant.client.grpc.Collections.VectorParams;
 import io.qdrant.client.grpc.Collections.VectorsConfig;
 import io.qdrant.client.grpc.Common.Filter;
 import io.qdrant.client.grpc.Common.PointId;
-import io.qdrant.client.grpc.Points.RetrievedPoint;
-import io.qdrant.client.grpc.Points.ScrollPoints;
-import io.qdrant.client.grpc.Points.ScrollResponse;
+import io.qdrant.client.grpc.Points.FacetCounts;
+import io.qdrant.client.grpc.Points.FacetHit;
+import io.qdrant.client.grpc.Points.FacetValue;
 import io.qdrant.client.grpc.Points.UpdateResult;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +82,15 @@ class ChunkStoreTest {
               isNull(),
               isNull());
     }
+    verify(client)
+        .createPayloadIndexAsync(
+            eq("docs"),
+            eq(RagContract.PUBLISHED_AT),
+            eq(PayloadSchemaType.Datetime),
+            isNull(),
+            eq(true),
+            isNull(),
+            isNull());
   }
 
   @Test
@@ -232,39 +238,38 @@ class ChunkStoreTest {
   }
 
   @Test
-  void noHashesMeansNoLookup() throws Exception {
-    assertThat(store.existingTextHashes(List.of(), "npr/a")).isEmpty();
-    verifyNoInteractions(client);
-  }
+  void storedSourcesAreTheSourceFacetsValues() throws Exception {
+    FacetHit npr =
+        FacetHit.newBuilder()
+            .setValue(FacetValue.newBuilder().setStringValue("npr"))
+            .setCount(6)
+            .build();
+    FacetHit bbc =
+        FacetHit.newBuilder()
+            .setValue(FacetValue.newBuilder().setStringValue("bbc"))
+            .setCount(14)
+            .build();
+    when(client.facetAsync(any(FacetCounts.class)))
+        .thenReturn(Futures.immediateFuture(List.of(npr, bbc)));
 
-  private static RetrievedPoint point(String hash) {
-    RetrievedPoint.Builder p = RetrievedPoint.newBuilder().setId(PointIdFactory.id(1));
-    if (hash != null) p.putPayload(RagContract.TEXT_HASH, ValueFactory.value(hash));
-    return p.build();
+    assertThat(store.storedSources()).containsExactlyInAnyOrder("npr", "bbc");
+    ArgumentCaptor<FacetCounts> req = ArgumentCaptor.forClass(FacetCounts.class);
+    verify(client).facetAsync(req.capture());
+    assertThat(req.getValue().getCollectionName()).isEqualTo("docs");
+    assertThat(req.getValue().getKey()).isEqualTo(RagContract.SOURCE);
+    assertThat(req.getValue().getExact()).isTrue();
   }
 
   @Test
-  void existingTextHashesPagesThroughEveryScrollPage() throws Exception {
-    ScrollResponse first =
-        ScrollResponse.newBuilder()
-            .addResult(point("h1"))
-            .addResult(point(null))
-            .setNextPageOffset(PointIdFactory.id(42))
-            .build();
-    ScrollResponse second = ScrollResponse.newBuilder().addResult(point("h2")).build();
-    when(client.scrollAsync(any(ScrollPoints.class)))
-        .thenReturn(Futures.immediateFuture(first), Futures.immediateFuture(second));
+  void deleteBySourceFiltersOnTheSourceKeyword() throws Exception {
+    when(client.deleteAsync(eq("docs"), any(Filter.class)))
+        .thenReturn(Futures.immediateFuture(UpdateResult.getDefaultInstance()));
 
-    Set<String> found = store.existingTextHashes(List.of("h1", "h2", "h3"), "npr/a");
+    store.deleteBySource("npr");
 
-    assertThat(found).containsExactlyInAnyOrder("h1", "h2");
-    ArgumentCaptor<ScrollPoints> req = ArgumentCaptor.forClass(ScrollPoints.class);
-    verify(client, times(2)).scrollAsync(req.capture());
-    ScrollPoints firstReq = req.getAllValues().get(0);
-    assertThat(firstReq.getCollectionName()).isEqualTo("docs");
-    assertThat(firstReq.hasOffset()).isFalse();
-    assertThat(firstReq.getFilter().getMustNot(0).getField().getMatch().getKeyword())
-        .isEqualTo("npr/a");
-    assertThat(req.getAllValues().get(1).getOffset()).isEqualTo(PointIdFactory.id(42));
+    ArgumentCaptor<Filter> filter = ArgumentCaptor.forClass(Filter.class);
+    verify(client).deleteAsync(eq("docs"), filter.capture());
+    assertThat(filter.getValue().getMust(0).getField().getKey()).isEqualTo(RagContract.SOURCE);
+    assertThat(filter.getValue().getMust(0).getField().getMatch().getKeyword()).isEqualTo("npr");
   }
 }

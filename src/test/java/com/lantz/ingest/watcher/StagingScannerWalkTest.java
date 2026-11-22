@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,10 +17,9 @@ import com.lantz.ingest.service.IngestionService;
 import com.lantz.ingest.status.IngestStatusService;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.time.Duration;
 import java.util.concurrent.TimeUnit;
-import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ import org.mockito.ArgumentMatcher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Startup, manual runs and the file filters, on a real (non-symlinked) staging directory. */
-class StagingDirectoryWatcherScanTest {
+class StagingScannerWalkTest {
 
   @TempDir Path tmp;
 
@@ -36,7 +36,7 @@ class StagingDirectoryWatcherScanTest {
   private final IngestStatusService status = mock(IngestStatusService.class);
   private Path staging;
   private Path locked;
-  private StagingDirectoryWatcher watcher;
+  private StagingScanner watcher;
 
   @BeforeEach
   void setUp() {
@@ -51,9 +51,8 @@ class StagingDirectoryWatcherScanTest {
     }
   }
 
-  private StagingDirectoryWatcher newWatcher(Path dir, String excluded, long sweepMinutes) {
-    watcher =
-        new StagingDirectoryWatcher(ingestion, status, dir.toString(), excluded, "", sweepMinutes);
+  private StagingScanner newWatcher(Path dir, String excluded, long sweepMinutes) {
+    watcher = new StagingScanner(ingestion, status, dir.toString(), excluded, sweepMinutes);
     return watcher;
   }
 
@@ -73,12 +72,12 @@ class StagingDirectoryWatcherScanTest {
     newWatcher(real, "", 60).start();
 
     assertThat(real).isDirectory();
-    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isEqualTo(1);
+    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isZero();
     assertThat(ReflectionTestUtils.getField(watcher, "sweeper")).isNotNull();
   }
 
   @Test
-  void unreadableDirectoriesAreSkippedByRegistrationAndScan() throws Exception {
+  void unreadableDirectoriesAreSkippedByTheScan() throws Exception {
     Path root = tmp.toRealPath().resolve("staging");
     write(root.resolve("npr"), "a.txt");
     write(root.resolve("npr/hts-cache"), "cached.txt");
@@ -87,8 +86,8 @@ class StagingDirectoryWatcherScanTest {
 
     newWatcher(root, "", 0).start();
 
-    // staging root + npr; the unreadable directory can be neither watched nor scanned
-    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isEqualTo(2);
+    // only npr/a.txt: hts-cache is skipped and the unreadable directory can't be scanned
+    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isEqualTo(1);
     verify(ingestion).ingest(argThat(named("a.txt")), eq("startup"));
   }
 
@@ -171,31 +170,62 @@ class StagingDirectoryWatcherScanTest {
   }
 
   @Test
-  void sweepBeforeStartHasNoPollLoopToRestart() throws Exception {
-    newWatcher(staging, "", 0);
+  void csvFilesAreIngestedUpToTheSizeLimit() throws Exception {
+    Path data = Files.createDirectories(staging.resolve("data"));
+    Files.writeString(data.resolve("small.csv"), "a,b\n1,2\n");
+    Files.writeString(data.resolve("big.csv"), "a,b\n".repeat(100));
+    Files.writeString(data.resolve("dump.tsv"), "a\tb\n");
+    watcher = new StagingScanner(ingestion, status, staging.toString(), "", 0, 100);
 
-    watcher.sweep();
-
-    assertThat(ReflectionTestUtils.getField(watcher, "pollThread")).isNull();
+    assertThat(watcher.runSource("data")).isEqualTo(1);
+    verify(ingestion).ingest(argThat(named("small.csv")), eq("manual"));
+    verify(ingestion, never()).ingest(argThat(named("big.csv")), anyString());
+    verify(ingestion, never()).ingest(argThat(named("dump.tsv")), anyString());
   }
 
   @Test
-  void sweepRestartsADeadPollLoop() throws Exception {
-    newWatcher(staging, "", 0).start();
-    watcher.startupComplete().get(30, TimeUnit.SECONDS);
-    Thread first = (Thread) ReflectionTestUtils.getField(watcher, "pollThread");
-    // Closing the watch service ends the poll loop.
-    watcher.stop();
-    Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> !first.isAlive());
+  void aSourcesFeedFileIsLeftToItsItemsButAFeedDeeperDownIsNot() throws Exception {
+    Path npr = staging.resolve("npr");
+    write(npr, "feed.xml");
+    write(npr.resolve("items"), "0123.md");
+    write(staging.resolve("docs/blog"), "feed.xml");
+    newWatcher(staging, "", 0);
 
-    watcher.sweep();
+    watcher.runSource("npr");
+    watcher.runSource("docs");
 
-    assertThat(ReflectionTestUtils.getField(watcher, "pollThread")).isNotSameAs(first);
+    verify(ingestion).ingest(argThat(named("0123.md")), eq("manual"));
+    verify(ingestion, never()).ingest(eq(npr.resolve("feed.xml")), anyString());
+    verify(ingestion).ingest(eq(staging.resolve("docs/blog/feed.xml")), eq("manual"));
+  }
+
+  @Test
+  void stopEndsAWalkAtTheNextFile() throws Exception {
+    write(staging.resolve("npr"), "a.txt", "b.txt", "c.txt");
+    newWatcher(staging, "", 0);
+    doAnswer(
+            inv -> {
+              watcher.stop();
+              return null;
+            })
+        .when(ingestion)
+        .ingest(any(), anyString());
+
+    assertThat(watcher.runSource("npr")).isEqualTo(1);
+  }
+
+  @Test
+  void changedAtFallsBackToTheModificationTimeWithoutACtime() throws Exception {
+    Path f = Files.writeString(staging.resolve("f.txt"), "x");
+    BasicFileAttributes attrs = Files.readAttributes(f, BasicFileAttributes.class);
+    Files.delete(f); // no ctime to read any more
+
+    assertThat(StagingScanner.changedAt(f, attrs)).isEqualTo(attrs.lastModifiedTime().toInstant());
   }
 
   @Test
   void aCrashingSweepIsContainedSoTheScheduleSurvives() {
-    StagingDirectoryWatcher spied = spy(newWatcher(staging, "", 0));
+    StagingScanner spied = spy(newWatcher(staging, "", 0));
     doThrow(new IllegalStateException("crash")).when(spied).sweep();
 
     spied.sweepSafely();
@@ -206,6 +236,6 @@ class StagingDirectoryWatcherScanTest {
   @Test
   void stopBeforeStartIsHarmless() {
     newWatcher(staging, "", 0).stop();
-    assertThat(ReflectionTestUtils.getField(watcher, "watchService")).isNull();
+    assertThat(ReflectionTestUtils.getField(watcher, "sweeper")).isNull();
   }
 }

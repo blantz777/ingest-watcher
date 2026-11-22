@@ -1,7 +1,7 @@
 package com.lantz.ingest.status;
 
 import com.lantz.ingest.service.FetchService;
-import com.lantz.ingest.watcher.StagingDirectoryWatcher;
+import com.lantz.ingest.watcher.StagingScanner;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class IngestStatusController {
 
   private final Path statusDir;
-  private final StagingDirectoryWatcher watcher;
+  private final StagingScanner scanner;
   private final IngestActivityTracker activityTracker;
   private final FetchService fetchService;
   private final Instant startedAt =
@@ -39,17 +39,17 @@ public class IngestStatusController {
    *
    * @param statusDir directory containing {@code {source}.last_run} timestamp files, bound from
    *     {@code ingest.status-dir}
-   * @param watcher used to trigger a full re-ingest of a source's staged files
+   * @param scanner used to trigger a full re-ingest of a source's staged files
    * @param activityTracker source of live active-file/fetch state and logs
    * @param fetchService used to check for and trigger per-source fetch scripts
    */
   public IngestStatusController(
       @Value("${ingest.status-dir}") String statusDir,
-      StagingDirectoryWatcher watcher,
+      StagingScanner scanner,
       IngestActivityTracker activityTracker,
       FetchService fetchService) {
     this.statusDir = Path.of(statusDir);
-    this.watcher = watcher;
+    this.scanner = scanner;
     this.activityTracker = activityTracker;
     this.fetchService = fetchService;
   }
@@ -187,7 +187,7 @@ public class IngestStatusController {
 
   /**
    * Synchronously walks {@code staging/<source>/} and re-ingests every eligible file, via {@link
-   * StagingDirectoryWatcher#runSource}.
+   * StagingScanner#runSource}.
    *
    * @param source the source name to re-ingest
    * @return 200 OK with the number of files processed, 400 Bad Request if {@code source} isn't a
@@ -196,7 +196,7 @@ public class IngestStatusController {
   @PostMapping("/ingest/run/{source}")
   public ResponseEntity<Map<String, Object>> run(@PathVariable String source) {
     try {
-      int count = watcher.runSource(source);
+      int count = scanner.runSource(source);
       return ResponseEntity.ok(Map.of("source", source, "filesProcessed", count));
     } catch (IllegalArgumentException e) {
       return ResponseEntity.badRequest().body(Map.of("source", source, "error", e.getMessage()));

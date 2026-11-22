@@ -208,7 +208,7 @@ implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
 ### 5.2 File Filtering
 
-The `StagingDirectoryWatcher` applies a layered filter before handing any file to `IngestionService`. Files are skipped if any of the following match:
+The `StagingScanner` (formerly `StagingDirectoryWatcher`) applies a layered filter before handing any file to `IngestionService`. Files are skipped if any of the following match:
 
 **Extension blocklist** — binary, archive, media, and non-prose formats:
 ```
@@ -240,7 +240,7 @@ Template_  Help_    MediaWiki_ User_
 
 ### 5.3 Key Components
 
-**StagingDirectoryWatcher** — uses Java `WatchService` to monitor `~/ingest/staging/` recursively. An initial scan runs on startup via virtual thread to ingest all existing files. The watch service registers all subdirectories (excluding `hts-cache`):
+**StagingDirectoryWatcher** (historical: replaced by `StagingScanner`, which has no `WatchService`, on 2026-11-22; see CLAUDE.md "How files get ingested") — uses Java `WatchService` to monitor `~/ingest/staging/` recursively. An initial scan runs on startup via virtual thread to ingest all existing files. The watch service registers all subdirectories (excluding `hts-cache`):
 
 ```java
 @Component
