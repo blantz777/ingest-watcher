@@ -24,8 +24,8 @@ dependencies {
     implementation 'dev.langchain4j:langchain4j'
     implementation 'com.lantz:rag-common:1.0.1-SNAPSHOT'    // shared Qdrant contract with Ai-router (brings the embedding model)
     implementation 'dev.langchain4j:langchain4j-qdrant'
-    implementation 'org.apache.tika:tika-core:2.9.2'
-    implementation 'org.apache.tika:tika-parsers-standard-package:2.9.2'
+    implementation 'org.apache.tika:tika-core:3.3.3'
+    implementation 'org.apache.tika:tika-parsers-standard-package:3.3.3'
     implementation 'com.rometools:rome:2.1.0'
     implementation 'org.jsoup:jsoup:1.20.1'
 
