@@ -1,5 +1,5 @@
 plugins {
-    id 'org.springframework.boot' version '3.5.16'
+    id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'lantz.app-conventions'    // Java 27, Spotless, PMD, JaCoCo 95% gate (../build-logic)
 }
@@ -13,12 +13,14 @@ repositories {
 
 dependencyManagement {
     imports {
-        mavenBom "dev.langchain4j:langchain4j-bom:1.23.0"
+        mavenBom "dev.langchain4j:langchain4j-bom:1.24.0"
     }
 }
 
 dependencies {
-    implementation 'org.springframework.boot:spring-boot-starter-web'
+    // Spring MVC serves only Maps, records and Strings, so Boot 4's default Jackson 3 binding is fine;
+    // our code (RouterAppleClient) stays on Jackson 2 — no spring-boot-jackson2 (build-logic README).
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'dev.langchain4j:langchain4j'
@@ -33,9 +35,10 @@ dependencies {
 }
 
 configurations.all {
+    // Logback pinned to Boot 4.2.0's version so nothing transitive can mix classic/core versions.
     resolutionStrategy.eachDependency { DependencyResolveDetails details ->
         if (details.requested.group == 'ch.qos.logback') {
-            details.useVersion '1.5.34'
+            details.useVersion '1.6.6'
         }
     }
     // DJL dropped osx-x86_64 (Intel Mac) native tokenizers builds after 0.28.0; mini3 is Intel Mac.

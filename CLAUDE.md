@@ -1,11 +1,11 @@
 # Ingest Watcher
 
-Spring Boot 3.5.16 application running on mini3 (`10.0.1.248:8081`, `cluster.ingest.url`), an Intel
+Spring Boot 4.2.0 application (Spring Framework 7.1, Tomcat 11) running on mini3 (`10.0.1.248:8081`, `cluster.ingest.url`), an Intel
 Mac Mini. Watches staging directories
 for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2, and upserts into
 Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
-Uses LangChain4j BOM `1.23.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
+Uses LangChain4j BOM `1.24.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
 only — no chat model, no MCP). Keep this in step with Ai-router's LangChain4j version: both write
 to the Qdrant collection Ai-router reads via the same `AllMiniLmL6V2EmbeddingModel`, and a version
 drift between the two embedding models is a real (if unlikely) risk of producing vectors that are no
@@ -18,8 +18,15 @@ build (`~/git/ai/cluster-build`) rag-common is substituted from source; a standa
 resolves the snapshot from the `ai` org's Maven registry on Forgejo (CI publishes it after a passing
 push to rag-common's master; credentials in `~/.gradle/gradle.properties`).
 
-Pins in `build.gradle`: Logback forced to 1.5.34; DJL (`ai.djl:api`, tokenizers) forced to 0.28.0
-because later releases dropped the osx-x86_64 native tokenizers mini3 needs.
+Pins in `build.gradle`: Logback forced to 1.6.6 (Boot 4.2.0's version); DJL (`ai.djl:api`,
+tokenizers) forced to 0.28.0 because later releases dropped the osx-x86_64 native tokenizers mini3
+needs (LangChain4j 1.24.0's embeddings ask for 0.40.0; 0.28.0 still embeds fine).
+
+Boot 4 notes: `spring-boot-starter-webmvc`; Spring MVC serves only Maps, records and Strings, so it
+uses Boot 4's default Jackson 3 while our code (`RouterAppleClient`) stays on Jackson 2 — no
+`spring-boot-jackson2` (build-logic README, "Spring Boot 4 and Jackson"). Boot manages gRPC 1.84 and
+protobuf 4 under the Qdrant client (1.20.0). Prometheus export is
+`management.prometheus.metrics.export.enabled`.
 
 ## Build & deploy
 

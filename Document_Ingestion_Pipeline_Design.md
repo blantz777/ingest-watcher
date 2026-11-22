@@ -194,17 +194,17 @@ A lightweight Spring Boot application (`~/git/ai/ingest-watcher`) that watches t
 ### 5.1 Dependencies (build.gradle)
 
 ```groovy
-// dependencyManagement { imports { mavenBom 'dev.langchain4j:langchain4j-bom:1.23.0' } }
+// dependencyManagement { imports { mavenBom 'dev.langchain4j:langchain4j-bom:1.24.0' } }
 implementation 'dev.langchain4j:langchain4j'
 implementation 'com.lantz:rag-common:1.0.1-SNAPSHOT'   // embedding model + splitter + Qdrant contract
 implementation 'dev.langchain4j:langchain4j-qdrant'
 implementation 'org.apache.tika:tika-core:2.9.2'
 implementation 'org.apache.tika:tika-parsers-standard-package:2.9.2'
-implementation 'org.springframework.boot:spring-boot-starter-web'
+implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 implementation 'org.springframework.boot:spring-boot-starter-actuator'
 ```
 
-> **Note:** The LangChain4j BOM overrides Spring Boot's Logback version. Force Logback to `1.5.34` via `resolutionStrategy` in `build.gradle` to avoid `AbstractMethodError` at startup.
+> **Note:** The LangChain4j BOM overrides Spring Boot's Logback version. Force Logback to `1.6.6` via `resolutionStrategy` in `build.gradle` to avoid `AbstractMethodError` at startup.
 
 ### 5.2 File Filtering
 
@@ -452,7 +452,7 @@ Separate collections: `docs-dev`, `docs-scifi`, `docs-news`, `docs-mac`. More co
 
 | Issue | Root Cause | Workaround |
 |---|---|---|
-| `AbstractMethodError` at startup | LangChain4j BOM downgrades Logback | Force `ch.qos.logback:*` to `1.5.34` via `resolutionStrategy` in `build.gradle` |
+| `AbstractMethodError` at startup | LangChain4j BOM downgrades Logback | Force `ch.qos.logback:*` to `1.6.6` via `resolutionStrategy` in `build.gradle` |
 | OOM on large HTML files | `BodyContentHandler(-1)` buffers entire file | Use Tika `ParsingReader` for streaming extraction |
 | OOM in SHA-256 on large files | `Files.readAllBytes()` | Stream with 64 KB buffer |
 | `RESOURCE_NAME_KEY` not found | Moved to `TikaCoreProperties` in Tika 2.x | Use `TikaCoreProperties.RESOURCE_NAME_KEY` |
