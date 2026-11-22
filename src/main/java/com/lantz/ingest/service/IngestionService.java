@@ -1,5 +1,6 @@
 package com.lantz.ingest.service;
 
+import com.lantz.ingest.afm.AnnotationBackfill;
 import com.lantz.ingest.afm.DocumentAnnotator;
 import com.lantz.ingest.afm.DocumentAnnotator.Annotation;
 import com.lantz.ingest.feed.FeedItem;
@@ -69,6 +70,7 @@ public class IngestionService {
   private final Path stagingRoot;
   private final DocumentSplitter splitter;
   private final DocumentAnnotator annotator;
+  private AnnotationBackfill backfill;
   private final int maxAttempts;
 
   private final Counter filesIngested;
@@ -93,6 +95,16 @@ public class IngestionService {
    * @param maxAttempts failed ingests of the same content after which only a manual run retries it,
    *     bound from {@code ingest.max-attempts}
    */
+  /**
+   * Queues documents whose summary and keywords were missed while Apple's model was out of reach.
+   *
+   * @param backfill the backfill
+   */
+  @Autowired(required = false)
+  void setBackfill(AnnotationBackfill backfill) {
+    this.backfill = backfill;
+  }
+
   @Autowired
   public IngestionService(
       DocumentParser parser,
@@ -452,6 +464,10 @@ public class IngestionService {
     // Only now is the content durably in Qdrant. A failed or empty ingest leaves the sidecar
     // alone so the next sweep/startup/manual run retries it instead of skipping it as "done".
     changeDetector.commit(file, check.hash());
+    if (annotation != null && annotation.missed() && backfill != null) {
+      // Apple's model was out of reach: ask again later rather than leave the fields out for good.
+      backfill.add(source, path);
+    }
     filesIngested.increment();
     log.info(
         "IngestionService: ingested {} of {} segments from {} ({} repeated in the file)",

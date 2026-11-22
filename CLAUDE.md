@@ -94,6 +94,7 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.afm.url` / `ingest.afm.model` | `cluster.router.url` / `apple` | Where to ask: the router's `apple` alias (mini3 has no on-device model) |
 | `ingest.afm.excluded-sources` | the dump wikis + `arrowverse` | Sources never annotated (thousands of changed files per fetch) |
 | `ingest.afm.min-interval-ms` / `ingest.afm.timeout-seconds` | `500` / `30` | Least time between two calls' starts; longest wait for one answer |
+| `ingest.afm.backfill-interval-minutes` / `ingest.afm.backfill-batch` | `30` / `100` | How often documents that missed their fields in an outage are asked again, and how many per pass; `0` turns the passes off |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
 | `qdrant.collection` | `documents_v2` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection |
 
@@ -412,9 +413,17 @@ doesn't reliably honor `max_tokens` with guided generation (spock#2).
 
 - **Cost:** ~1.1 s a question, so ~2.3 s a document, on the ingest thread. Hence per document, not
   per chunk, and the big wiki sources excluded. A backfill of `documents_v2` (971K chunks) per chunk
-  would take weeks; nothing backfills.
-- **Failure:** any failure (router or Apple backend down, refusal, timeout, empty answer) leaves
-  that field out. Ingest never fails or retries because of it.
+  would take weeks; only documents that missed their fields in an outage are backfilled (below).
+- **Failure:** any failure leaves that field out; ingest never fails or waits on it. A refusal
+  (the router answers `finish_reason: content_filter` when Apple's safety guardrails trip,
+  Ai-router#26) or an empty answer is final. But when the model couldn't be reached (router or
+  Apple backend down, an HTTP error, a timeout: `RouterAppleClient.Outcome.UNAVAILABLE`), the
+  keywords question is skipped and the document is queued in `~/ingest/status/afm-backfill.txt`
+  (`source<TAB>path`). Every `ingest.afm.backfill-interval-minutes` (30), `AnnotationBackfill`
+  takes up to `ingest.afm.backfill-batch` (100) of them, reads each one's first chunk from Qdrant
+  (`ChunkStore.firstChunk`), asks again, and adds the fields to all its chunks
+  (`ChunkStore.setFields`). A document gone from Qdrant is dropped; while the model is still out
+  of reach the pass stops and keeps the rest.
 - **Reader:** nothing reads the fields yet. A router experiment (keyword filter or snippets) is
   what decides whether they pay off (ingest-watcher#1).
 
@@ -427,6 +436,7 @@ src/main/java/com/lantz/ingest/
 │   ├── FeedItem.java                One RSS/Atom item as <source>/items/<id>.md; reads its header
 │   └── FeedSplitter.java            After a fetch: feed.xml → item files, prunes old items
 ├── afm/
+│   ├── AnnotationBackfill.java      Asks again for documents that missed their fields in an outage
 │   ├── DocumentAnnotator.java       Summary + keywords per document (off by default), paced
 │   └── RouterAppleClient.java       One plain-text question to the router's `apple` alias
 ├── hash/

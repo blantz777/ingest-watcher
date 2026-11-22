@@ -39,11 +39,29 @@ public class DocumentAnnotator {
 
   private static final Logger log = LoggerFactory.getLogger(DocumentAnnotator.class);
 
-  /** A summary and keywords for one document; either may be {@code null} (left out). */
-  public record Annotation(String summary, String keywords) {
+  /**
+   * A summary and keywords for one document; either may be {@code null} (left out). {@code missed}
+   * says a field is missing because the model couldn't be reached, not because it refused or gave
+   * nothing: such a document is asked again later ({@link AnnotationBackfill}).
+   *
+   * @param summary the summary, or null
+   * @param keywords the keywords, or null
+   * @param missed whether a question went unanswered for want of the model
+   */
+  public record Annotation(String summary, String keywords, boolean missed) {
 
     /** No fields: the writer is off, skipped the source, or the model gave nothing. */
-    public static final Annotation NONE = new Annotation(null, null);
+    public static final Annotation NONE = new Annotation(null, null, false);
+
+    /**
+     * An annotation the model was reached for.
+     *
+     * @param summary the summary, or null
+     * @param keywords the keywords, or null
+     */
+    public Annotation(final String summary, final String keywords) {
+      this(summary, keywords, false);
+    }
 
     /**
      * Adds the fields that are present to a chunk's metadata.
@@ -139,21 +157,50 @@ public class DocumentAnnotator {
     }
     final String text =
         passage.length() > MAX_PASSAGE_CHARS ? passage.substring(0, MAX_PASSAGE_CHARS) : passage;
-    final String summary = ask(SUMMARY_PROMPT + text, DocumentAnnotator::cleanSummary);
-    final String keywords = ask(KEYWORDS_PROMPT + text, DocumentAnnotator::cleanKeywords);
-    if (summary == null || keywords == null) {
+    final RouterAppleClient.Reply summary = ask(SUMMARY_PROMPT + text);
+    if (summary.outcome() == RouterAppleClient.Outcome.UNAVAILABLE) {
+      // The model is out of reach: don't spend another timeout on the keywords.
+      log.debug("DocumentAnnotator: {} -- Apple model not reached; left for the backfill", source);
+      return new Annotation(null, null, true);
+    }
+    final RouterAppleClient.Reply keywords = ask(KEYWORDS_PROMPT + text);
+    final Annotation a =
+        new Annotation(
+            summary.text().map(DocumentAnnotator::cleanSummary).orElse(null),
+            keywords.text().map(DocumentAnnotator::cleanKeywords).orElse(null),
+            keywords.outcome() == RouterAppleClient.Outcome.UNAVAILABLE);
+    if (a.summary() == null || a.keywords() == null) {
       log.debug(
           "DocumentAnnotator: {} -- summary {}, keywords {}",
           source,
-          summary == null ? "none" : "ok",
-          keywords == null ? "none" : "ok");
+          describe(summary, a.summary()),
+          describe(keywords, a.keywords()));
     }
-    return new Annotation(summary, keywords);
+    return a;
   }
 
-  private String ask(final String prompt, final java.util.function.UnaryOperator<String> clean) {
+  private static String describe(final RouterAppleClient.Reply reply, final String field) {
+    if (field != null) return "ok";
+    return switch (reply.outcome()) {
+      case REFUSED -> "refused";
+      case UNAVAILABLE -> "not reached";
+      case ANSWERED -> "none";
+    };
+  }
+
+  /**
+   * Whether this annotator writes fields for a source at all.
+   *
+   * @param source the top-level staging folder
+   * @return true when on and the source isn't excluded
+   */
+  public boolean annotates(final String source) {
+    return enabled && !excludedSources.contains(source);
+  }
+
+  private RouterAppleClient.Reply ask(final String prompt) {
     pace();
-    return client.ask(prompt).map(clean).orElse(null);
+    return client.reply(prompt);
   }
 
   /** Waits until at least the minimum interval has passed since the previous call started. */

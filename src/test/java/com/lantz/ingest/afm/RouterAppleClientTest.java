@@ -71,6 +71,30 @@ class RouterAppleClientTest {
   }
 
   @Test
+  void outcomesTellARefusalFromAnOutage() {
+    reply =
+        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\"},"
+            + "\"finish_reason\":\"content_filter\"}]}";
+    assertThat(client(5).reply("q").outcome()).isEqualTo(RouterAppleClient.Outcome.REFUSED);
+    assertThat(client(5).ask("q")).isEmpty();
+
+    reply = answer("\"ok\"");
+    assertThat(client(5).reply("q"))
+        .isEqualTo(
+            new RouterAppleClient.Reply(
+                RouterAppleClient.Outcome.ANSWERED, java.util.Optional.of("ok")));
+
+    status = 500;
+    reply = "{\"error\":\"No healthy Apple model backend\"}";
+    assertThat(client(5).reply("q").outcome()).isEqualTo(RouterAppleClient.Outcome.UNAVAILABLE);
+
+    status = 200;
+    reply = answer("\"late\"");
+    delayMs = 1500;
+    assertThat(client(1).reply("q").outcome()).isEqualTo(RouterAppleClient.Outcome.UNAVAILABLE);
+  }
+
+  @Test
   void anErrorStatusIsNoAnswer() {
     status = 503;
     reply = "{\"error\":\"no healthy apple backend\"}";

@@ -13,6 +13,8 @@ import io.qdrant.client.ConditionFactory;
 import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
 import io.qdrant.client.QdrantGrpcClient;
+import io.qdrant.client.ValueFactory;
+import io.qdrant.client.WithPayloadSelectorFactory;
 import io.qdrant.client.grpc.Collections.CreateCollection;
 import io.qdrant.client.grpc.Collections.OptimizersConfigDiff;
 import io.qdrant.client.grpc.Collections.PayloadSchemaType;
@@ -25,9 +27,14 @@ import io.qdrant.client.grpc.Common.Filter;
 import io.qdrant.client.grpc.Common.PointId;
 import io.qdrant.client.grpc.Points.FacetCounts;
 import io.qdrant.client.grpc.Points.FacetHit;
+import io.qdrant.client.grpc.Points.RetrievedPoint;
+import io.qdrant.client.grpc.Points.ScrollPoints;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -225,6 +232,58 @@ public class ChunkStore {
     Set<String> sources = new HashSet<>();
     for (FacetHit hit : hits) sources.add(hit.getValue().getStringValue());
     return sources;
+  }
+
+  /**
+   * Returns the text of a document's first chunk ({@code chunk_index} 0), what its summary and
+   * keywords are written from.
+   *
+   * @param path staging-relative path of the document
+   * @return the text, or empty when the document has no such chunk (gone, or re-ingested)
+   * @throws Exception if the scroll fails
+   */
+  public Optional<String> firstChunk(String path) throws Exception {
+    List<RetrievedPoint> points =
+        client
+            .scrollAsync(
+                ScrollPoints.newBuilder()
+                    .setCollectionName(collection)
+                    .setFilter(
+                        Filter.newBuilder()
+                            .addMust(matchKeyword(PATH, path))
+                            .addMust(ConditionFactory.match(RagContract.CHUNK_INDEX, 0L))
+                            .build())
+                    .setLimit(1)
+                    .setWithPayload(WithPayloadSelectorFactory.enable(true))
+                    .build())
+            .get()
+            .getResultList();
+    if (points.isEmpty()) return Optional.empty();
+    io.qdrant.client.grpc.JsonWithInt.Value text =
+        points.get(0).getPayloadMap().get(RagContract.TEXT_SEGMENT);
+    return text == null ? Optional.empty() : Optional.of(text.getStringValue());
+  }
+
+  /**
+   * Adds payload fields to every chunk of a document, leaving its other fields as they are.
+   *
+   * @param path staging-relative path of the document
+   * @param fields the fields to set (string values)
+   * @throws Exception if the update fails
+   */
+  public void setFields(String path, Map<String, String> fields) throws Exception {
+    if (fields.isEmpty()) return;
+    Map<String, io.qdrant.client.grpc.JsonWithInt.Value> payload = new HashMap<>();
+    fields.forEach((k, v) -> payload.put(k, ValueFactory.value(v)));
+    client
+        .setPayloadAsync(
+            collection,
+            payload,
+            Filter.newBuilder().addMust(matchKeyword(PATH, path)).build(),
+            true,
+            null,
+            null)
+        .get();
   }
 
   /**

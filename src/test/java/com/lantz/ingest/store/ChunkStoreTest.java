@@ -272,4 +272,58 @@ class ChunkStoreTest {
     assertThat(filter.getValue().getMust(0).getField().getKey()).isEqualTo(RagContract.SOURCE);
     assertThat(filter.getValue().getMust(0).getField().getMatch().getKeyword()).isEqualTo("npr");
   }
+
+  @Test
+  void firstChunkReadsChunkZerosTextOfThePath() throws Exception {
+    io.qdrant.client.grpc.Points.RetrievedPoint point =
+        io.qdrant.client.grpc.Points.RetrievedPoint.newBuilder()
+            .putPayload(
+                RagContract.TEXT_SEGMENT, io.qdrant.client.ValueFactory.value("First chunk."))
+            .build();
+    ArgumentCaptor<io.qdrant.client.grpc.Points.ScrollPoints> scroll =
+        ArgumentCaptor.forClass(io.qdrant.client.grpc.Points.ScrollPoints.class);
+    when(client.scrollAsync(scroll.capture()))
+        .thenReturn(
+            Futures.immediateFuture(
+                io.qdrant.client.grpc.Points.ScrollResponse.newBuilder().addResult(point).build()));
+
+    assertThat(store.firstChunk("npr/items/a.md")).contains("First chunk.");
+    assertThat(scroll.getValue().getFilter().getMust(0).getField().getMatch().getKeyword())
+        .isEqualTo("npr/items/a.md");
+    assertThat(scroll.getValue().getFilter().getMust(1).getField().getKey())
+        .isEqualTo(RagContract.CHUNK_INDEX);
+
+    when(client.scrollAsync(any(io.qdrant.client.grpc.Points.ScrollPoints.class)))
+        .thenReturn(
+            Futures.immediateFuture(
+                io.qdrant.client.grpc.Points.ScrollResponse.newBuilder()
+                    .addResult(io.qdrant.client.grpc.Points.RetrievedPoint.newBuilder().build())
+                    .build()))
+        .thenReturn(
+            Futures.immediateFuture(
+                io.qdrant.client.grpc.Points.ScrollResponse.getDefaultInstance()));
+    assertThat(store.firstChunk("x")).isEmpty();
+    assertThat(store.firstChunk("y")).isEmpty();
+  }
+
+  @Test
+  void setFieldsUpdatesEveryChunkOfThePathAndNothingWhenEmpty() throws Exception {
+    when(client.setPayloadAsync(eq("docs"), any(), any(Filter.class), any(), isNull(), isNull()))
+        .thenReturn(Futures.immediateFuture(null));
+    store.setFields("npr/items/a.md", java.util.Map.of(RagContract.SUMMARY, "A summary."));
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<java.util.Map<String, io.qdrant.client.grpc.JsonWithInt.Value>> payload =
+        ArgumentCaptor.forClass(java.util.Map.class);
+    ArgumentCaptor<Filter> filter = ArgumentCaptor.forClass(Filter.class);
+    verify(client)
+        .setPayloadAsync(
+            eq("docs"), payload.capture(), filter.capture(), any(), isNull(), isNull());
+    assertThat(payload.getValue().get(RagContract.SUMMARY).getStringValue())
+        .isEqualTo("A summary.");
+    assertThat(filter.getValue().getMust(0).getField().getMatch().getKeyword())
+        .isEqualTo("npr/items/a.md");
+
+    store.setFields("x", java.util.Map.of());
+    verify(client).setPayloadAsync(eq("docs"), any(), any(Filter.class), any(), isNull(), isNull());
+  }
 }

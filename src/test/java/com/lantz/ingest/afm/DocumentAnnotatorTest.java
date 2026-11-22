@@ -25,9 +25,14 @@ class DocumentAnnotatorTest {
     return new DocumentAnnotator(client, enabled, " memory-alpha , ,wookieepedia", intervalMs);
   }
 
+  private static RouterAppleClient.Reply answered(String text) {
+    return new RouterAppleClient.Reply(
+        RouterAppleClient.Outcome.ANSWERED, Optional.ofNullable(text));
+  }
+
   private void answers(String summary, String keywords) {
-    when(client.ask(startsWith("Summarize"))).thenReturn(Optional.ofNullable(summary));
-    when(client.ask(startsWith("Which proper names"))).thenReturn(Optional.ofNullable(keywords));
+    when(client.reply(startsWith("Summarize"))).thenReturn(answered(summary));
+    when(client.reply(startsWith("Which proper names"))).thenReturn(answered(keywords));
   }
 
   @Test
@@ -43,11 +48,11 @@ class DocumentAnnotatorTest {
   @Test
   void sendsThePassageAfterThePromptCappedInLength() {
     List<String> prompts = new ArrayList<>();
-    when(client.ask(any()))
+    when(client.reply(any()))
         .thenAnswer(
             inv -> {
               prompts.add(inv.getArgument(0));
-              return Optional.of("x");
+              return answered("x");
             });
 
     annotator(true, 0).annotate("npr", "y".repeat(DocumentAnnotator.MAX_PASSAGE_CHARS + 50));
@@ -72,13 +77,40 @@ class DocumentAnnotatorTest {
   }
 
   @Test
+  void anUnreachableModelIsMissedAndTheKeywordsAreNotAsked() {
+    when(client.reply(startsWith("Summarize")))
+        .thenReturn(RouterAppleClient.Reply.of(RouterAppleClient.Outcome.UNAVAILABLE));
+    assertThat(annotator(true, 0).annotate("npr", "text"))
+        .isEqualTo(new Annotation(null, null, true));
+    verify(client, never()).reply(startsWith("Which proper names"));
+  }
+
+  @Test
+  void aRefusalIsNotMissedButAnUnreachableKeywordsCallIs() {
+    when(client.reply(startsWith("Summarize")))
+        .thenReturn(RouterAppleClient.Reply.of(RouterAppleClient.Outcome.REFUSED));
+    when(client.reply(startsWith("Which proper names"))).thenReturn(answered("Namor"));
+    assertThat(annotator(true, 0).annotate("npr", "text"))
+        .isEqualTo(new Annotation(null, "Namor", false));
+
+    when(client.reply(startsWith("Summarize"))).thenReturn(answered("A."));
+    when(client.reply(startsWith("Which proper names")))
+        .thenReturn(RouterAppleClient.Reply.of(RouterAppleClient.Outcome.UNAVAILABLE));
+    assertThat(annotator(true, 0).annotate("npr", "text"))
+        .isEqualTo(new Annotation("A.", null, true));
+    assertThat(annotator(true, 0).annotates("npr")).isTrue();
+    assertThat(annotator(true, 0).annotates("wookieepedia")).isFalse();
+    assertThat(annotator(false, 0).annotates("npr")).isFalse();
+  }
+
+  @Test
   void neverAsksWhenOffForExcludedSourcesOrForABlankPassage() {
     assertThat(annotator(false, 0).annotate("npr", "text")).isEqualTo(Annotation.NONE);
     assertThat(annotator(true, 0).annotate("wookieepedia", "text")).isEqualTo(Annotation.NONE);
     assertThat(annotator(true, 0).annotate("memory-alpha", "text")).isEqualTo(Annotation.NONE);
     assertThat(annotator(true, 0).annotate("npr", "  \n")).isEqualTo(Annotation.NONE);
     assertThat(DocumentAnnotator.disabled().annotate("npr", "text")).isEqualTo(Annotation.NONE);
-    verify(client, never()).ask(any());
+    verify(client, never()).reply(any());
   }
 
   @Test
@@ -93,7 +125,7 @@ class DocumentAnnotatorTest {
 
     // Four calls, three gaps of at least 60 ms.
     assertThat(elapsedMs).isGreaterThanOrEqualTo(180);
-    verify(client, times(4)).ask(any());
+    verify(client, times(4)).reply(any());
   }
 
   @Test

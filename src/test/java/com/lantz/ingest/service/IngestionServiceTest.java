@@ -212,6 +212,42 @@ class IngestionServiceTest {
   }
 
   @Test
+  void aDocumentTheModelCouldntBeReachedForIsQueuedForTheBackfill() throws Exception {
+    DocumentAnnotator annotator = mock(DocumentAnnotator.class);
+    when(annotator.annotate(eq("npr"), any())).thenReturn(new Annotation(null, null, true));
+    IngestionService annotating =
+        new IngestionService(
+            new DocumentParser(),
+            new ChangeDetector(),
+            new IngestActivityTracker(),
+            registry,
+            mockModel(),
+            store,
+            annotator,
+            dir,
+            3);
+    Path f = source.resolve("missed.txt");
+    Files.writeString(f, "Sentence about the fox and the dog. ".repeat(40));
+
+    // Without a backfill wired in, nothing is queued and nothing fails.
+    annotating.ingest(f, "watcher");
+
+    com.lantz.ingest.afm.AnnotationBackfill backfill =
+        mock(com.lantz.ingest.afm.AnnotationBackfill.class);
+    annotating.setBackfill(backfill);
+    Files.writeString(f, "Another sentence about the fox and the dog. ".repeat(40));
+    annotating.ingest(f, "watcher");
+    verify(backfill).add("npr", "npr/missed.txt");
+
+    // A document whose fields the model gave (or refused) is not queued.
+    when(annotator.annotate(eq("npr"), any())).thenReturn(new Annotation(null, "fox"));
+    Path g = source.resolve("fine.txt");
+    Files.writeString(g, "A third sentence about the fox and the dog. ".repeat(40));
+    annotating.ingest(g, "watcher");
+    verify(backfill, never()).add("npr", "npr/fine.txt");
+  }
+
+  @Test
   void everyChunkOfADocumentGetsTheSummaryAndKeywordsOfItsFirstChunk() throws Exception {
     DocumentAnnotator annotator = mock(DocumentAnnotator.class);
     when(annotator.annotate(eq("npr"), any()))

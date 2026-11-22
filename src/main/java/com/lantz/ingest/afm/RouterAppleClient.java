@@ -19,13 +19,38 @@ import org.springframework.stereotype.Component;
  * Asks the router's {@code apple} model (Apple's on-device model, served by {@code fm serve} on
  * defiant or shuttle) one plain-text question through its OpenAI Chat Completions API. mini3 is an
  * Intel Mac with no on-device model, so the call goes over the LAN to the router, which picks the
- * Apple backend. Every failure (router down, no healthy Apple backend, refusal under memory
- * pressure, an empty answer) comes back as an empty answer: the caller skips the fields.
+ * Apple backend. {@link #reply} says how a question went: answered, refused by the model's safety
+ * guardrails (the router answers {@code finish_reason: content_filter}, Ai-router#26), or not
+ * reached (router down, no healthy Apple backend, an HTTP error or timeout). Only the last is worth
+ * asking again later ({@link AnnotationBackfill}).
  */
 @Component
 public class RouterAppleClient {
 
   private static final Logger log = LoggerFactory.getLogger(RouterAppleClient.class);
+
+  /** How a question went. */
+  public enum Outcome {
+    /** The model answered (its text may still be blank). */
+    ANSWERED,
+    /** The model's safety guardrails refused the prompt: asking again gets the same. */
+    REFUSED,
+    /** No answer reached us: worth asking again later. */
+    UNAVAILABLE
+  }
+
+  /**
+   * One question's result.
+   *
+   * @param outcome how it went
+   * @param text the answer's text, when there is a non-blank one
+   */
+  public record Reply(Outcome outcome, Optional<String> text) {
+
+    static Reply of(final Outcome outcome) {
+      return new Reply(outcome, Optional.empty());
+    }
+  }
 
   /** Enough for a 25-word sentence or six keywords; plain-text answers stay well under it. */
   static final int MAX_TOKENS = 120;
@@ -61,6 +86,16 @@ public class RouterAppleClient {
    * @return the answer's text, or empty on any failure or a blank answer
    */
   public Optional<String> ask(final String prompt) {
+    return reply(prompt).text();
+  }
+
+  /**
+   * Asks one question as a single user message, without streaming, and says how it went.
+   *
+   * @param prompt the whole prompt (instruction and passage)
+   * @return the outcome and the answer's text
+   */
+  public Reply reply(final String prompt) {
     final ObjectNode body = mapper.createObjectNode();
     body.put("model", model);
     body.put("stream", false);
@@ -77,19 +112,24 @@ public class RouterAppleClient {
           http.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() / 100 != 2) {
         log.debug("RouterAppleClient: HTTP {} from {}", response.statusCode(), uri);
-        return Optional.empty();
+        return Reply.of(Outcome.UNAVAILABLE);
       }
-      final JsonNode content =
-          mapper.readTree(response.body()).path("choices").path(0).path("message").path("content");
-      return content.isTextual() && !content.asText().isBlank()
-          ? Optional.of(content.asText())
-          : Optional.empty();
+      final JsonNode choice = mapper.readTree(response.body()).path("choices").path(0);
+      if ("content_filter".equals(choice.path("finish_reason").asText())) {
+        return Reply.of(Outcome.REFUSED);
+      }
+      final JsonNode content = choice.path("message").path("content");
+      return new Reply(
+          Outcome.ANSWERED,
+          content.isTextual() && !content.asText().isBlank()
+              ? Optional.of(content.asText())
+              : Optional.empty());
     } catch (IOException e) {
       log.debug("RouterAppleClient: {} failed -- {}", uri, e.getMessage());
-      return Optional.empty();
+      return Reply.of(Outcome.UNAVAILABLE);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      return Optional.empty();
+      return Reply.of(Outcome.UNAVAILABLE);
     }
   }
 }
