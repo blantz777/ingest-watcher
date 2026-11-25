@@ -6,6 +6,9 @@ HEALTH_URL=http://10.0.1.248:8081/ingest/status
 ACCESS_URL=http://10.0.1.248:8081/ingest/access
 ssh mini3 'launchctl kickstart -k "gui/$(id -u)/com.lantz.ingest-watcher"'
 echo "com.lantz.ingest-watcher: kickstarted on mini3"
+# A planned restart, for the "Service restarting" alert (git-agent#25; cluster-build
+# ops/restart-service.sh records the other services' the same way), on defiant's textfile folder.
+python3 "$(cd "$(dirname "$0")" && pwd)/../cluster-build/ops/monitoring/textfile_event.py" restart service=ingest-watcher ok || true
 for _ in $(seq 1 90); do
   sleep 2
   if /usr/bin/curl -fs -o /dev/null --max-time 2 "$HEALTH_URL"; then
