@@ -10,7 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 /** The {@code .failed} sidecar: failed attempts per content, and sidecar lookup helpers. */
 class ChangeDetectorFailureTest {
 
-  private final ChangeDetector detector = new ChangeDetector("docs");
+  private final ChangeDetector detector = new ChangeDetector("docs", java.util.List.of());
 
   @TempDir Path dir;
 
@@ -38,7 +38,8 @@ class ChangeDetectorFailureTest {
   @Test
   void aRecordForAnotherCollectionOrAnUnreadableOneCountsNothing() throws Exception {
     Path f = Files.writeString(dir.resolve("a.txt"), "v1");
-    new ChangeDetector("other").recordFailure(f, new ChangeDetector("other").check(f));
+    new ChangeDetector("other", java.util.List.of())
+        .recordFailure(f, new ChangeDetector("other", java.util.List.of()).check(f));
     assertThat(detector.check(f).failedAttempts()).isZero();
 
     Files.writeString(dir.resolve("a.txt.failed"), "docs " + detector.check(f).hash() + " x");

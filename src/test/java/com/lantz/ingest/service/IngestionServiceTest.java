@@ -84,6 +84,44 @@ class IngestionServiceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void eachChunkIsEmbeddedAfterItsTitleButStoredAlone() throws Exception {
+    EmbeddingModel model = mock(EmbeddingModel.class);
+    List<String> embedded = new ArrayList<>();
+    when(model.embedAll(anyList()))
+        .thenAnswer(
+            inv -> {
+              List<TextSegment> segs = inv.getArgument(0);
+              List<Embedding> out = new ArrayList<>();
+              for (TextSegment seg : segs) {
+                embedded.add(seg.text());
+                out.add(Embedding.from(new float[] {1f}));
+              }
+              return Response.from(out);
+            });
+    IngestionService titled =
+        new IngestionService(
+            new DocumentParser(),
+            new ChangeDetector(),
+            new IngestActivityTracker(),
+            registry,
+            model,
+            store,
+            dir);
+    Path f = prose("Han_Solo.txt");
+
+    titled.ingest(f, "manual");
+
+    org.mockito.ArgumentCaptor<List<TextSegment>> stored =
+        org.mockito.ArgumentCaptor.forClass(List.class);
+    verify(store, org.mockito.Mockito.atLeastOnce()).upsert(anyList(), anyList(), stored.capture());
+    List<String> texts =
+        stored.getAllValues().stream().flatMap(List::stream).map(TextSegment::text).toList();
+    assertThat(texts).isNotEmpty().allMatch(t -> !t.startsWith("Han Solo"));
+    assertThat(embedded).isEqualTo(texts.stream().map(t -> "Han Solo\n" + t).toList());
+  }
+
+  @Test
   void concurrentIngestsOfTheSameFileWriteItToTheStoreOnlyOnce() throws Exception {
     Path f = prose("feed.xml.txt");
     // Slow the store so every thread is certain to overlap with the first ingest.

@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>The sidecar records the target collection alongside the hash ({@code <collection> <sha256>}),
  * so pointing the app at a new collection makes every file look changed and the whole staging tree
- * is re-ingested into it. Old bare-hash sidecars never match a tagged one.
+ * is re-ingested into it. Old bare-hash sidecars never match a tagged one. A collection whose
+ * points were copied into the new one ({@code ingest.carried-over-collections}, cluster-build#18:
+ * re-embedded rather than re-ingested) still counts: its sidecars match too.
  *
  * <p>A failed ingest is recorded in a second sidecar, {@code <file>.failed}, holding the same tag
  * and hash plus the number of failed attempts at that content ({@code <collection> <sha256> <n>}).
@@ -65,10 +68,11 @@ public class ChangeDetector {
   private static final String FAILED = ".failed";
 
   private final String collection;
+  private final List<String> carriedOver;
 
   /** Creates a detector that records bare hashes (no collection tag). Used by tests. */
   public ChangeDetector() {
-    this("");
+    this("", List.of());
   }
 
   /**
@@ -76,10 +80,24 @@ public class ChangeDetector {
    *
    * @param collection target Qdrant collection, bound from {@code qdrant.collection}; recorded in
    *     each sidecar so a different collection triggers re-ingestion
+   * @param carriedOver collections whose points were copied into {@code collection}, bound from
+   *     {@code ingest.carried-over-collections}; their sidecars still mean "ingested"
    */
   @Autowired
-  public ChangeDetector(@Value("${qdrant.collection}") String collection) {
+  public ChangeDetector(
+      @Value("${qdrant.collection}") String collection,
+      @Value("${ingest.carried-over-collections:}") List<String> carriedOver) {
     this.collection = collection;
+    this.carriedOver = carriedOver.stream().map(String::strip).filter(c -> !c.isEmpty()).toList();
+  }
+
+  /** Whether a sidecar's line records {@code hash} under this collection or a carried-over one. */
+  private boolean matches(String line, String hash) {
+    if (line.equals(recorded(hash))) return true;
+    for (String old : carriedOver) {
+      if (line.equals(old + " " + hash)) return true;
+    }
+    return false;
   }
 
   private String recorded(String hash) {
@@ -100,7 +118,7 @@ public class ChangeDetector {
     Path sidecar = sidecarFor(file);
     try {
       String current = sha256(file);
-      if (Files.exists(sidecar) && Files.readString(sidecar).strip().equals(recorded(current))) {
+      if (Files.exists(sidecar) && matches(Files.readString(sidecar).strip(), current)) {
         return new Check(false, current);
       }
       return new Check(true, current, failedAttempts(file, current));

@@ -2,8 +2,8 @@
 
 Spring Boot 4.2.0 application (Spring Framework 7.1, Tomcat 11) running on mini3 (`10.0.1.248:8081`, `cluster.ingest.url`), an Intel
 Mac Mini. Watches staging directories
-for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2, and upserts into
-Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
+for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2 (each chunk after its
+document's title, see "What is embedded"), and upserts into Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
 Uses LangChain4j BOM `1.24.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
 only — no chat model, no MCP). Keep this in step with Ai-router's LangChain4j version: both write
@@ -96,7 +96,8 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.afm.min-interval-ms` / `ingest.afm.timeout-seconds` | `500` / `30` | Least time between two calls' starts; longest wait for one answer |
 | `ingest.afm.backfill-interval-minutes` / `ingest.afm.backfill-batch` | `30` / `100` | How often documents that missed their fields in an outage are asked again, and how many per pass; `0` turns the passes off |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
-| `qdrant.collection` | `documents_v2` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection |
+| `qdrant.collection` | `documents_v3` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection, unless the old one is listed in `ingest.carried-over-collections` |
+| `ingest.carried-over-collections` | `documents_v2` | Collections whose points were copied (re-embedded) into `qdrant.collection`: their sidecars still mean "ingested" (see "What is embedded") |
 
 ## How files get ingested
 
@@ -194,6 +195,21 @@ Searching it became disk-bound, taking 45–60 s per query. Don't point this app
 The sidecar (`<file>.sha256`) holds `<collection> <sha256>`. Sidecars written before this change
 (bare hash) or for another collection don't match, so the first start against a new collection
 re-ingests everything.
+
+### What is embedded (cluster-build#18)
+
+Each chunk's vector is AllMiniLM's embedding of `<document title>\n<chunk>` (`ChunkText`); the
+payload's `text_segment` is the chunk alone, which is what the router's reranker and models read.
+The title is the file name without its extension (`_` read as a space; an `index.*` page takes its
+folder's name), or for an RSS item its `# Title` heading. Measured on the golden documents questions
+(evals `experiments/chunk_context.py`): R@1 0.48 → 0.58, MRR 0.61 → 0.69. Adding the document's
+summary too gained nothing, so the summary isn't embedded.
+
+The title comes only from what a point's payload holds, so a collection can be re-embedded from
+its points without re-parsing or new summaries: `CollectionReembedLiveTest` (test sources, a tool
+that runs only with `REEMBED_FROM`/`REEMBED_TO` set) copies one collection into another with new
+vectors, keeping ids and payloads, and can run again to catch up. `documents_v3` was filled that
+way from `documents_v2` on 2026-11-28, which is why `ingest.carried-over-collections` lists it.
 
 ### Staging dir on another drive (symlink)
 
@@ -449,6 +465,7 @@ src/main/java/com/lantz/ingest/
 │   ├── FetchService.java            Runs feeds/{source}.sh async on two lanes (quick / long-running),
 │   │                                dedupes queued sources, enforces timeouts, then ingests the
 │   │                                fetched files; updates activity tracker
+│   ├── ChunkText.java               A document's title, and the text a chunk is embedded as
 │   └── IngestionService.java        Embeds text chunks; replaces a document's chunks by path;
 │                                    skips already-stored chunk texts; per-file striped locks
 ├── store/

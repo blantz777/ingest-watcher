@@ -45,9 +45,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * Extracts text from staged documents, splits it into chunks, embeds each chunk with
- * AllMiniLM-L6-v2, and upserts the resulting vectors into Qdrant. Skips files whose content is
- * unchanged since the last run (via {@link ChangeDetector}) and reports progress through {@link
- * IngestActivityTracker}.
+ * AllMiniLM-L6-v2 (after its document's title, {@link ChunkText}), and upserts the resulting
+ * vectors into Qdrant. Skips files whose content is unchanged since the last run (via {@link
+ * ChangeDetector}) and reports progress through {@link IngestActivityTracker}.
  *
  * <p>Each document is keyed by its path relative to the staging root. Re-ingesting a changed file
  * first deletes every chunk stored under that path, and chunk ids are derived from {@code
@@ -361,6 +361,8 @@ public class IngestionService {
     List<String> writtenIds = new ArrayList<>();
     // The document's summary and keywords, from its first chunk, copied to every chunk.
     Annotation annotation = null;
+    // The document's title, embedded before every chunk (cluster-build#18, ChunkText).
+    String title = null;
     // A feed item: its publish time and link go in the payload, and a short one is still a
     // document (a headline and a sentence or two is what a feed item is).
     boolean feedItem = FeedSplitter.isItemPath(path);
@@ -401,8 +403,10 @@ public class IngestionService {
         }
         if (annotation == null && !texts.isEmpty()) {
           annotation = annotator.annotate(source, texts.get(0));
+          title = ChunkText.title(path, texts.get(0));
         }
         List<TextSegment> segments = new ArrayList<>();
+        List<TextSegment> embedded = new ArrayList<>();
         String now = Instant.now().toString();
         for (int k = 0; k < ids.size(); k++) {
           Metadata metadata =
@@ -420,10 +424,11 @@ public class IngestionService {
             if (!item.link().isEmpty()) metadata.put(RagContract.LINK, item.link());
           }
           segments.add(TextSegment.from(texts.get(k), metadata));
+          embedded.add(TextSegment.from(ChunkText.embedded(title, texts.get(k))));
         }
         if (segments.isEmpty()) continue;
         List<Embedding> embeddings =
-            embeddingTimer.recordCallable(() -> embeddingModel.embedAll(segments).content());
+            embeddingTimer.recordCallable(() -> embeddingModel.embedAll(embedded).content());
         store.upsert(ids, embeddings, segments);
         writtenIds.addAll(ids);
         written += segments.size();

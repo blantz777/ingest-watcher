@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -79,14 +80,30 @@ class ChangeDetectorTest {
   void switchingCollectionsMakesCommittedFilesLookChangedAgain() throws IOException {
     Path f = dir.resolve("feed.xml");
     Files.writeString(f, "v1");
-    ChangeDetector v1 = new ChangeDetector("documents");
+    ChangeDetector v1 = new ChangeDetector("documents", List.of());
     v1.commit(f, v1.check(f).hash());
     assertThat(v1.check(f).changed()).isFalse();
 
-    assertThat(new ChangeDetector("documents_v2").check(f).changed()).isTrue();
+    assertThat(new ChangeDetector("documents_v2", List.of()).check(f).changed()).isTrue();
     // a bare-hash sidecar from before collection tagging doesn't match a tagged detector either
     detector.commit(f, detector.check(f).hash());
     assertThat(v1.check(f).changed()).isTrue();
+  }
+
+  @Test
+  void aCarriedOverCollectionsSidecarStillCounts() throws IOException {
+    Path f = dir.resolve("item.md");
+    Files.writeString(f, "v1");
+    ChangeDetector v2 = new ChangeDetector("documents_v2", List.of());
+    v2.commit(f, v2.check(f).hash());
+
+    ChangeDetector v3 = new ChangeDetector("documents_v3", List.of(" documents_v2 ", ""));
+    assertThat(v3.check(f).changed()).isFalse();
+    Files.writeString(f, "v2");
+    assertThat(v3.check(f).changed()).isTrue();
+    v3.commit(f, v3.check(f).hash());
+    assertThat(Files.readString(dir.resolve("item.md.sha256"))).startsWith("documents_v3 ");
+    assertThat(v3.check(f).changed()).isFalse();
   }
 
   @Test
