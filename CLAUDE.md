@@ -415,6 +415,14 @@ post-fetch ingest) parses `feed.xml` with Rome and writes each item as
   A `feed.xml` deeper in a mirror is an ordinary page.
 - **Failure:** a feed Rome can't parse is logged (WARN) and leaves the items as they were.
 
+**Dated HTML pages (Ai-router#31):** a page fetched whole (`fetch-rss-articles.sh`, a mirror)
+gets the same `published_at` and `link` when it says when it was published:
+`article:published_time` (Baeldung), an `itemprop="datePublished"` element, or a JSON-LD
+`datePublished` (InfoQ), with the link from `<link rel="canonical">` or `og:url`
+(`DocumentParser.pageHeader`). Undated pages get neither. These pages aren't pruned by
+`ingest.rss.retention-days`. Pages already ingested get the fields only once they are re-ingested
+with their `.sha256` sidecars deleted (unchanged content is otherwise skipped).
+
 With `ingest.afm.enabled`, each item gets its own summary and keywords, about 2.3 s per new item.
 This fixes the one-summary-per-whole-feed problem from ingest-watcher#1.
 

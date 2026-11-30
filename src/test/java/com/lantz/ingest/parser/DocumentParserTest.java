@@ -7,6 +7,7 @@ import java.io.Reader;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,6 +45,77 @@ class DocumentParserTest {
         .contains("Han Solo was a smuggler.\n\nHe flew the Millennium Falcon.")
         .doesNotContain("Browse articles", "ad experience", "Contents", "[1]", "Skywalker saga")
         .doesNotContain("Wookieepedian of the Month");
+  }
+
+  @Test
+  void baeldungPageGivesItsPublishedTimeAndCanonicalLink() throws IOException {
+    Path page = dir.resolve("java-weekly-673.html");
+    Files.writeString(
+        page,
+        """
+        <html><head><title>Java Weekly, Issue 673</title>
+        <meta property="article:published_time" content="2026-11-28T13:06:20+00:00">
+        <link rel="canonical" href="https://www.baeldung.com/java-weekly-673">
+        </head><body><article>News.</article></body></html>
+        """);
+
+    var header = DocumentParser.pageHeader(page).orElseThrow();
+
+    assertThat(header.published()).isEqualTo(Instant.parse("2026-11-28T13:06:20Z"));
+    assertThat(header.link()).isEqualTo("https://www.baeldung.com/java-weekly-673");
+  }
+
+  @Test
+  void infoqPageGivesItsJsonLdDateAndOgUrl() throws IOException {
+    Path page = dir.resolve("news-2026-11-java-news-roundup-nov23-2026.html");
+    Files.writeString(
+        page,
+        """
+        <html><head><title>Java News Roundup</title>
+        <meta property="og:url" content="https://www.infoq.com/news/2026/11/roundup/">
+        <script type="application/ld+json">{"@type": "NewsArticle",
+          "datePublished": "2026-11-30T17:00:00+0000"}</script>
+        </head><body><div class="article__data">News.</div></body></html>
+        """);
+
+    var header = DocumentParser.pageHeader(page).orElseThrow();
+
+    assertThat(header.published()).isEqualTo(Instant.parse("2026-11-30T17:00:00Z"));
+    assertThat(header.link()).isEqualTo("https://www.infoq.com/news/2026/11/roundup/");
+  }
+
+  @Test
+  void itempropDateWithoutALinkAndUnusableDatesAreSkipped() throws IOException {
+    Path page = dir.resolve("post.htm");
+    Files.writeString(
+        page,
+        """
+        <html><head><meta property="article:published_time" content="someday">
+        <meta property="article:published_time" content="2999-01-01">
+        <link rel="canonical" href="/relative"></head>
+        <body><time itemprop="datePublished" datetime="2026-11-02T08:30">Nov 2</time></body></html>
+        """);
+
+    var header = DocumentParser.pageHeader(page).orElseThrow();
+
+    assertThat(header.published()).isEqualTo(Instant.parse("2026-11-02T08:30:00Z"));
+    assertThat(header.link()).isEmpty();
+  }
+
+  @Test
+  void pagesWithoutADateAndOtherFilesHaveNoHeader() throws IOException {
+    Path undated = Files.writeString(dir.resolve("docs.html"), "<html><body>Docs</body></html>");
+    Path text = Files.writeString(dir.resolve("a.txt"), "2026-11-02");
+    Path oneDay =
+        Files.writeString(
+            dir.resolve("day.html"),
+            "<html><body><span itemprop=\"datePublished\" content=\"2026-11-03\"></span></body></html>");
+
+    assertThat(DocumentParser.pageHeader(undated)).isEmpty();
+    assertThat(DocumentParser.pageHeader(text)).isEmpty();
+    assertThat(DocumentParser.pageHeader(dir.resolve("missing.html"))).isEmpty();
+    assertThat(DocumentParser.pageHeader(oneDay).orElseThrow().published())
+        .isEqualTo(Instant.parse("2026-11-03T00:00:00Z"));
   }
 
   @Test

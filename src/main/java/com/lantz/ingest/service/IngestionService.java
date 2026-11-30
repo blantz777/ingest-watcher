@@ -364,9 +364,11 @@ public class IngestionService {
     // The document's title, embedded before every chunk (cluster-build#18, ChunkText).
     String title = null;
     // A feed item: its publish time and link go in the payload, and a short one is still a
-    // document (a headline and a sentence or two is what a feed item is).
+    // document (a headline and a sentence or two is what a feed item is). An HTML page that says
+    // when it was published (an InfoQ or Baeldung article) carries the same fields (Ai-router#31).
     boolean feedItem = FeedSplitter.isItemPath(path);
-    FeedItem.Header item = feedItem ? FeedItem.readHeader(file).orElse(null) : null;
+    FeedItem.Header item =
+        (feedItem ? FeedItem.readHeader(file) : DocumentParser.pageHeader(file)).orElse(null);
     int minLength = feedItem ? 1 : MIN_TEXT_LENGTH;
     try (Reader reader = parser.streamingReader(file)) {
       // The new version is written beside the previous one (ids include the content hash); the

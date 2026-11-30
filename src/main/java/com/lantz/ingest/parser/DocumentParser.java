@@ -1,14 +1,27 @@
 package com.lantz.ingest.parser;
 
+import com.lantz.ingest.feed.FeedItem;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
 import org.apache.tika.parser.AutoDetectParser;
@@ -143,6 +156,81 @@ public class DocumentParser {
         };
     if (parseTimeout.isNegative() || parseTimeout.isZero()) return tika.call();
     return TimeLimitedReader.open(tika, parseTimeout, file.toString());
+  }
+
+  /** A JSON-LD {@code "datePublished": "..."} field (InfoQ carries its date only there). */
+  private static final Pattern JSON_LD_DATE =
+      Pattern.compile("\"datePublished\"\\s*:\\s*\"([^\"]+)\"");
+
+  /** A numeric UTC offset without its colon ({@code +0000}), which ISO parsing rejects. */
+  private static final Pattern BARE_OFFSET = Pattern.compile("([+-]\\d{2})(\\d{2})$");
+
+  /**
+   * Returns when an HTML page says it was published, and its canonical link (Ai-router#31): pages
+   * fetched whole (InfoQ, Baeldung) are news too, and a reader can only find "this week's" news by
+   * date if the page's date is in the payload. The date comes from {@code article:published_time},
+   * else an {@code itemprop="datePublished"} element, else a JSON-LD {@code datePublished}; a date
+   * more than a day in the future is ignored. The link is {@code <link rel="canonical">}, else
+   * {@code og:url}, else empty.
+   *
+   * @param file a staged file
+   * @return the page's publish time and link; empty for a file that isn't HTML, is too big to parse
+   *     whole, can't be read, or carries no publish date
+   */
+  public static Optional<FeedItem.Header> pageHeader(Path file) {
+    try {
+      if (!isHtml(file) || Files.size(file) > MAX_HTML_BYTES) return Optional.empty();
+      Document doc = Jsoup.parse(file.toFile());
+      return published(doc).map(at -> new FeedItem.Header(at, canonicalLink(doc)));
+    } catch (IOException | UncheckedIOException e) {
+      return Optional.empty();
+    }
+  }
+
+  private static Optional<Instant> published(Document doc) {
+    List<String> candidates = new ArrayList<>();
+    for (Element meta : doc.select("meta[property=article:published_time]")) {
+      candidates.add(meta.attr("content"));
+    }
+    for (Element el : doc.select("[itemprop=datePublished]")) {
+      candidates.add(el.hasAttr("content") ? el.attr("content") : el.attr("datetime"));
+    }
+    for (Element script : doc.select("script[type=application/ld+json]")) {
+      Matcher m = JSON_LD_DATE.matcher(script.data());
+      while (m.find()) candidates.add(m.group(1));
+    }
+    Instant latest = Instant.now().plus(Duration.ofDays(1));
+    return candidates.stream()
+        .map(DocumentParser::parseDate)
+        .flatMap(Optional::stream)
+        .filter(at -> at.isBefore(latest))
+        .findFirst();
+  }
+
+  /** Parses an ISO date or date-time; no offset means UTC. */
+  static Optional<Instant> parseDate(String text) {
+    String s = BARE_OFFSET.matcher(text.strip()).replaceFirst("$1:$2");
+    try {
+      if (s.length() == 10)
+        return Optional.of(LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toInstant());
+      try {
+        return Optional.of(OffsetDateTime.parse(s).toInstant());
+      } catch (DateTimeParseException noOffset) {
+        return Optional.of(LocalDateTime.parse(s).toInstant(ZoneOffset.UTC));
+      }
+    } catch (DateTimeParseException e) {
+      return Optional.empty();
+    }
+  }
+
+  private static String canonicalLink(Document doc) {
+    for (String[] pick :
+        new String[][] {{"link[rel=canonical]", "href"}, {"meta[property=og:url]", "content"}}) {
+      Element el = doc.selectFirst(pick[0]);
+      String link = el == null ? "" : el.attr(pick[1]).strip();
+      if (link.startsWith("https://") || link.startsWith("http://")) return link;
+    }
+    return "";
   }
 
   private static boolean isHtml(Path file) {

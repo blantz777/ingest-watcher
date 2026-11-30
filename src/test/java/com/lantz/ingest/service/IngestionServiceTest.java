@@ -418,6 +418,35 @@ class IngestionServiceTest {
   }
 
   @Test
+  void aDatedHtmlPageCarriesItsPublishTimeAndLink() throws Exception {
+    Path page =
+        Files.writeString(
+            source.resolve("roundup.html"),
+            "<html><head><title>Roundup</title>"
+                + "<meta property=\"article:published_time\" content=\"2026-11-28T13:06:20Z\">"
+                + "<link rel=\"canonical\" href=\"https://example.com/roundup\"></head><body>"
+                + "<article><p>"
+                + "Java news this week. ".repeat(40)
+                + "</p></article></body></html>");
+    List<TextSegment> written = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              written.addAll(inv.<List<TextSegment>>getArgument(2));
+              return null;
+            })
+        .when(store)
+        .upsert(anyList(), anyList(), anyList());
+
+    service.ingest(page, "fetch");
+
+    assertThat(written).isNotEmpty();
+    assertThat(written.get(0).metadata().getString(RagContract.PUBLISHED_AT))
+        .isEqualTo("2026-11-28T13:06:20Z");
+    assertThat(written.get(0).metadata().getString(RagContract.LINK))
+        .isEqualTo("https://example.com/roundup");
+  }
+
+  @Test
   void aFeedItemWithoutAHeaderIsStillIngestedWithoutTheFields() throws Exception {
     Path items = Files.createDirectories(source.resolve("items"));
     Path item = Files.writeString(items.resolve("0000000000000000.md"), "# Odd\n\nNo header.\n");
