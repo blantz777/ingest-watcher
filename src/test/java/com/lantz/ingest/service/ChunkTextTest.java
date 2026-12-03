@@ -30,6 +30,12 @@ class ChunkTextTest {
   }
 
   @Test
+  void onlyAFeedItemTakesItsHeadingAndARootIndexKeepsItsName() {
+    assertThat(ChunkText.title("wiki/Han_Solo.md", "# Heading\nbody")).isEqualTo("Han Solo");
+    assertThat(ChunkText.title("/index.html", "text")).isEqualTo("index");
+  }
+
+  @Test
   void theTitleGoesOnALineBeforeTheChunk() {
     assertThat(ChunkText.embedded("Han Solo", "text")).isEqualTo("Han Solo\ntext");
     assertThat(ChunkText.embedded(" ", "text")).isEqualTo("text");

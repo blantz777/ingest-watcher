@@ -471,7 +471,8 @@ public class IngestionService {
     // Only now is the content durably in Qdrant. A failed or empty ingest leaves the sidecar
     // alone so the next sweep/startup/manual run retries it instead of skipping it as "done".
     changeDetector.commit(file, check.hash());
-    if (annotation != null && annotation.missed() && backfill != null) {
+    // annotation is set here: chunkIndex > 0, and a document's first segment is never a repeat.
+    if (annotation.missed() && backfill != null) {
       // Apple's model was out of reach: ask again later rather than leave the fields out for good.
       backfill.add(source, path);
     }

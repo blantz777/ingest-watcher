@@ -276,8 +276,8 @@ public class DocumentParser {
     content.select(CHROME_SELECTOR).remove();
 
     StringBuilder out = new StringBuilder();
-    String title = doc.title().strip();
-    if (!title.isEmpty()) out.append(title).append("\n\n");
+    // An empty title leaves only leading line breaks, which the final strip() removes.
+    out.append(doc.title().strip()).append("\n\n");
     content.traverse(
         new NodeVisitor() {
           @Override

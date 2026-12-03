@@ -43,6 +43,12 @@ jar and `scripts/run.sh` to `mini3:~/ingest/`, then calls `./restart.sh`, which 
 `ssh mini3 launchctl kickstart -k gui/<uid>/com.lantz.ingest-watcher` and waits for
 `/ingest/status`. Claude does not run either — deploying and restarting is left to the user.
 
+Mutation testing (`./gradlew pitest`, never part of `check`): 2026-12-03, 96.7% (856 mutants,
+28 survivors; was 83.5%). Tests that check a log line use the test helper `LogCapture`; the
+`*EdgeTest` classes hold the tests added for mutants. Most remaining survivors are equivalent
+(boundaries that cannot differ, `remove`'s try/finally returns, the API-key branch of the gRPC
+builder).
+
 `deploy.sh` does not copy the feed/base scripts or the crontab (those lines are commented out);
 copy them by hand when they change:
 ```bash

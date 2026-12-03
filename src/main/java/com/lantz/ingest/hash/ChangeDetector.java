@@ -88,7 +88,9 @@ public class ChangeDetector {
       @Value("${qdrant.collection}") String collection,
       @Value("${ingest.carried-over-collections:}") List<String> carriedOver) {
     this.collection = collection;
-    this.carriedOver = carriedOver.stream().map(String::strip).filter(c -> !c.isEmpty()).toList();
+    // A blank entry needs no filtering: it would match only a line starting with a space, and the
+    // sidecar's line is stripped.
+    this.carriedOver = carriedOver.stream().map(String::strip).toList();
   }
 
   /** Whether a sidecar's line records {@code hash} under this collection or a carried-over one. */
@@ -216,10 +218,9 @@ public class ChangeDetector {
 
   /** Failed attempts recorded for exactly this content under this collection; 0 if none. */
   private int failedAttempts(Path file, String hash) {
-    Path failed = failedFor(file);
-    if (!Files.exists(failed)) return 0;
     try {
-      String line = Files.readString(failed).strip();
+      // No record (NoSuchFileException) is an IOException too: no failures counted.
+      String line = Files.readString(failedFor(file)).strip();
       int space = line.lastIndexOf(' ');
       if (space > 0 && line.substring(0, space).equals(recorded(hash))) {
         return Integer.parseInt(line.substring(space + 1));

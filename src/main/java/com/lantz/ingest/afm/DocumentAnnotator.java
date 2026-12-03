@@ -295,7 +295,8 @@ public class DocumentAnnotator {
     int i = 0;
     while (i < s.length() && BULLETS.indexOf(s.charAt(i)) >= 0) i++;
     // Keep terms that are only digits or start with a number that is part of the name ("3M").
-    return i < s.length() && (i == 0 || s.charAt(i - 1) == ' ') ? s.substring(i) : s;
+    // s is stripped, so it never ends in the space this looks for.
+    return i == 0 || s.charAt(i - 1) == ' ' ? s.substring(i) : s;
   }
 
   private static String stripQuotes(final String s) {

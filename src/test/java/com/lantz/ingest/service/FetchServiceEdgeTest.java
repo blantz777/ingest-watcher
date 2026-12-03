@@ -1,0 +1,149 @@
+package com.lantz.ingest.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.lantz.ingest.LogCapture;
+import com.lantz.ingest.feed.FeedSplitter;
+import com.lantz.ingest.status.IngestActivityTracker;
+import com.lantz.ingest.watcher.StagingScanner;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class FetchServiceEdgeTest {
+
+  @TempDir Path scripts;
+
+  private final StagingScanner scanner = mock(StagingScanner.class);
+  private final FeedSplitter splitter = mock(FeedSplitter.class);
+  private final IngestActivityTracker tracker = new IngestActivityTracker();
+
+  private FetchService service(String longRunning, long quickTimeout, long longTimeout) {
+    return new FetchService(
+        scripts.toString(), tracker, scanner, splitter, longRunning, quickTimeout, longTimeout);
+  }
+
+  private void script(String name, String body) throws IOException {
+    Files.writeString(scripts.resolve(name + ".sh"), "#!/bin/bash\n" + body + "\n");
+  }
+
+  private String lastStatus(String source) {
+    return tracker.getFetchLog().stream()
+        .filter(e -> e.source().equals(source))
+        .findFirst()
+        .map(IngestActivityTracker.FetchLogEntry::status)
+        .orElse(null);
+  }
+
+  /** Waits until {@code source}'s fetch has fully finished, its post-fetch ingest included. */
+  private static void awaitDone(FetchService svc, String source) {
+    await().atMost(Duration.ofSeconds(20)).until(() -> svc.fetchAsync(source));
+  }
+
+  @Test
+  void aFailedOrTimedOutFetchNeverReachesThePostFetchIngest() throws Exception {
+    FetchService svc = service("", 1, 0);
+    script("bad", "exit 3");
+    script("hang", "sleep 5");
+
+    svc.fetchAsync("bad");
+    svc.fetchAsync("hang");
+    await().atMost(Duration.ofSeconds(20)).until(() -> "timeout".equals(lastStatus("hang")));
+    assertThat(lastStatus("bad")).isEqualTo("error:3");
+    awaitDone(svc, "bad");
+    awaitDone(svc, "hang");
+
+    verify(splitter, never()).split(anyString());
+    verify(scanner, never()).ingestRecentlyModified(anyString(), any());
+  }
+
+  @Test
+  void aLongRunningSourceGetsTheLongTimeout() throws Exception {
+    FetchService svc = service("mirror", 1, 0);
+    script("mirror", "sleep 2");
+
+    svc.fetchAsync("mirror");
+
+    await().atMost(Duration.ofSeconds(20)).until(() -> lastStatus("mirror") != null);
+    assertThat(lastStatus("mirror")).isEqualTo("ok");
+  }
+
+  @Test
+  void aBlankSourceIsAQuickOneEvenWithBlankLongRunningEntries() throws Exception {
+    FetchService svc = service("mirror, ,,", 1, 0);
+    script("", "sleep 5");
+
+    svc.fetchAsync("");
+
+    await().atMost(Duration.ofSeconds(20)).until(() -> lastStatus("") != null);
+    assertThat(lastStatus("")).isEqualTo("timeout");
+  }
+
+  @Test
+  void aScriptThatWritesALotIsReadWhileItRuns() throws Exception {
+    FetchService svc = service("", 10, 0);
+    script("chatty", "for i in $(seq 1 5000); do echo \"line $i of a long fetch log\"; done");
+
+    try (LogCapture logs = LogCapture.of(FetchService.class)) {
+      svc.fetchAsync("chatty");
+      await().atMost(Duration.ofSeconds(20)).until(() -> lastStatus("chatty") != null);
+    }
+    assertThat(lastStatus("chatty")).isEqualTo("ok");
+  }
+
+  @Test
+  void aTimeoutKillsWhatTheScriptStartedToo() throws Exception {
+    FetchService svc = service("", 1, 0);
+    script("spawner", "sleep 30 &\nsleep 30");
+
+    svc.fetchAsync("spawner");
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> "timeout".equals(lastStatus("spawner")));
+  }
+
+  @Test
+  void theWatchdogOfAFinishedFetchNeverFires() throws Exception {
+    FetchService svc = service("", 1, 0);
+    script("quick", "true");
+
+    try (LogCapture logs = LogCapture.of(FetchService.class)) {
+      svc.fetchAsync("quick");
+      await().atMost(Duration.ofSeconds(10)).until(() -> "ok".equals(lastStatus("quick")));
+      Thread.sleep(1_500);
+      assertThat(logs.contains("exceeded")).isFalse();
+    }
+  }
+
+  @Test
+  void aMissingScriptDirIsListedQuietly() {
+    FetchService svc =
+        new FetchService(
+            scripts.resolve("nope").toString(), tracker, scanner, splitter, "", 30, 30);
+    try (LogCapture logs = LogCapture.of(FetchService.class)) {
+      assertThat(svc.availableSources()).isEmpty();
+      assertThat(logs.messages()).isEmpty();
+    }
+  }
+
+  @Test
+  void lanesAndTheTimeoutTimerRunOnDaemonThreads() throws Exception {
+    FetchService svc = service("", 1, 0);
+    for (String field : new String[] {"quickLane", "longLane", "timeoutTimer"}) {
+      ExecutorService lane = (ExecutorService) ReflectionTestUtils.getField(svc, field);
+      Thread t = lane.submit(Thread::currentThread).get(5, TimeUnit.SECONDS);
+      assertThat(t.isDaemon()).as(field).isTrue();
+    }
+  }
+}

@@ -146,6 +146,24 @@ class ChunkStoreTest {
   }
 
   @Test
+  void onlyAMismatchedCollectionIsLoggedAsAnError() throws Exception {
+    when(client.collectionExistsAsync("docs")).thenReturn(Futures.immediateFuture(true));
+    when(client.getCollectionInfoAsync("docs"))
+        .thenReturn(Futures.immediateFuture(info(384, Distance.Cosine)))
+        .thenReturn(Futures.immediateFuture(info(768, Distance.Cosine)));
+
+    try (com.lantz.ingest.LogCapture logs = com.lantz.ingest.LogCapture.of(ChunkStore.class)) {
+      store.ensureCollection(384);
+      assertThat(logs.messages(ch.qos.logback.classic.Level.ERROR)).isEmpty();
+      store.ensureCollection(384);
+      assertThat(logs.messages(ch.qos.logback.classic.Level.ERROR))
+          .singleElement()
+          .asString()
+          .contains("does not match the embedding model");
+    }
+  }
+
+  @Test
   void unreachableQdrantPropagatesFromEnsureCollection() {
     when(client.collectionExistsAsync("docs"))
         .thenReturn(Futures.immediateFailedFuture(new RuntimeException("down")));

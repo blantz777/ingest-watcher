@@ -63,9 +63,7 @@ public class IngestStatusController {
   @GetMapping(value = "/ingest/status", produces = MediaType.APPLICATION_JSON_VALUE)
   public Map<String, String> status() {
     Map<String, String> result = new TreeMap<>();
-    if (!Files.isDirectory(statusDir)) {
-      return result;
-    }
+    // A missing (or non-directory) status dir fails Files.list with an IOException: empty result.
     try (Stream<Path> files = Files.list(statusDir)) {
       files
           .filter(p -> p.getFileName().toString().endsWith(".last_run"))

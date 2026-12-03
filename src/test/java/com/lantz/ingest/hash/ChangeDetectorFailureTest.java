@@ -89,6 +89,7 @@ class ChangeDetectorFailureTest {
     assertThat(ChangeDetector.stagedFileOf(dir.resolve("a.txt.failed")))
         .isEqualTo(dir.resolve("a.txt"));
     assertThat(ChangeDetector.stagedFileOf(dir.resolve("a.txt"))).isNull();
+    assertThat(ChangeDetector.stagedFileOf(dir.resolve("longer-name.txt"))).isNull();
     assertThat(ChangeDetector.stagedFileOf(dir.resolve(".sha256"))).isNull();
     assertThat(ChangeDetector.isFailureRecord(dir.resolve("a.txt.failed"))).isTrue();
     assertThat(ChangeDetector.isFailureRecord(dir.resolve(".failed"))).isFalse();
