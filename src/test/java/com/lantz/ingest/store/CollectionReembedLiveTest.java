@@ -76,7 +76,11 @@ class CollectionReembedLiveTest {
     }
     String host = setting(props, "qdrant.host");
     int port = Integer.parseInt(setting(props, "qdrant.port"));
-    String apiKey = setting(props, "qdrant.api-key");
+    // The key lives outside git, in the secrets folder the service imports.
+    java.nio.file.Path keyFile =
+        java.nio.file.Path.of(System.getProperty("user.home"), ".config/ai-secrets/qdrant.api-key");
+    String apiKey =
+        java.nio.file.Files.exists(keyFile) ? java.nio.file.Files.readString(keyFile).strip() : "";
     QdrantGrpcClient.Builder grpc = QdrantGrpcClient.newBuilder(host, port, false, false);
     if (!apiKey.isBlank()) grpc.withApiKey(apiKey);
     client = new QdrantClient(grpc.build());
