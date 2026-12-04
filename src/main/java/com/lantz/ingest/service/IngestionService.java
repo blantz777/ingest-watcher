@@ -34,9 +34,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -209,7 +211,9 @@ public class IngestionService {
     if (!abs.startsWith(stagingRoot)) abs = realOrAbsolute(file);
     // A deleted file has no real path, but its folder may (a symlinked staging root).
     if (!abs.startsWith(stagingRoot))
-      abs = realOrAbsolute(abs.getParent()).resolve(abs.getFileName());
+      abs =
+          realOrAbsolute(Objects.requireNonNullElse(abs.getParent(), abs))
+              .resolve(abs.getFileName());
     Path rel = abs.startsWith(stagingRoot) ? stagingRoot.relativize(abs) : abs;
     return rel.toString().replace('\\', '/');
   }
@@ -360,9 +364,9 @@ public class IngestionService {
     String version = check.hash() == null ? "" : check.hash();
     List<String> writtenIds = new ArrayList<>();
     // The document's summary and keywords, from its first chunk, copied to every chunk.
-    Annotation annotation = null;
+    @Nullable Annotation annotation = null;
     // The document's title, embedded before every chunk (cluster-build#18, ChunkText).
-    String title = null;
+    @Nullable String title = null;
     // A feed item: its publish time and link go in the payload, and a short one is still a
     // document (a headline and a sentence or two is what a feed item is). An HTML page that says
     // when it was published (an InfoQ or Baeldung article) carries the same fields (Ai-router#31).
@@ -412,15 +416,16 @@ public class IngestionService {
         String now = Instant.now().toString();
         for (int k = 0; k < ids.size(); k++) {
           Metadata metadata =
-              annotation.addTo(
-                  new Metadata()
-                      .put(RagContract.SOURCE, source)
-                      .put(RagContract.PATH, path)
-                      .put(RagContract.FILE, fileName)
-                      .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
-                      .put(RagContract.TEXT_HASH, hashes.get(k))
-                      .put(RagContract.CHUNK_INDEX, indexes.get(k))
-                      .put(RagContract.INGESTED_AT, now));
+              Objects.requireNonNull(annotation, "set with the first chunk")
+                  .addTo(
+                      new Metadata()
+                          .put(RagContract.SOURCE, source)
+                          .put(RagContract.PATH, path)
+                          .put(RagContract.FILE, fileName)
+                          .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
+                          .put(RagContract.TEXT_HASH, hashes.get(k))
+                          .put(RagContract.CHUNK_INDEX, indexes.get(k))
+                          .put(RagContract.INGESTED_AT, now));
           if (item != null) {
             metadata.put(RagContract.PUBLISHED_AT, item.published().toString());
             if (!item.link().isEmpty()) metadata.put(RagContract.LINK, item.link());
@@ -472,7 +477,8 @@ public class IngestionService {
     // alone so the next sweep/startup/manual run retries it instead of skipping it as "done".
     changeDetector.commit(file, check.hash());
     // annotation is set here: chunkIndex > 0, and a document's first segment is never a repeat.
-    if (annotation.missed() && backfill != null) {
+    if (Objects.requireNonNull(annotation, "set with the first chunk").missed()
+        && backfill != null) {
       // Apple's model was out of reach: ask again later rather than leave the fields out for good.
       backfill.add(source, path);
     }

@@ -6,11 +6,13 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +50,7 @@ public class DocumentAnnotator {
    * @param keywords the keywords, or null
    * @param missed whether a question went unanswered for want of the model
    */
-  public record Annotation(String summary, String keywords, boolean missed) {
+  public record Annotation(@Nullable String summary, @Nullable String keywords, boolean missed) {
 
     /** No fields: the writer is off, skipped the source, or the model gave nothing. */
     public static final Annotation NONE = new Annotation(null, null, false);
@@ -101,7 +103,7 @@ public class DocumentAnnotator {
   private static final String QUOTES = "\"'“”‘’`";
   private static final String BULLETS = "-*•·0123456789. ";
 
-  private final RouterAppleClient client;
+  private final @Nullable RouterAppleClient client;
   private final boolean enabled;
   private final Set<String> excludedSources;
   private final long minIntervalNanos;
@@ -121,7 +123,7 @@ public class DocumentAnnotator {
    */
   @Autowired
   public DocumentAnnotator(
-      final RouterAppleClient client,
+      final @Nullable RouterAppleClient client,
       @Value("${ingest.afm.enabled:false}") final boolean enabled,
       @Value("${ingest.afm.excluded-sources:}") final String excludedSources,
       @Value("${ingest.afm.min-interval-ms:500}") final long minIntervalMs) {
@@ -179,7 +181,8 @@ public class DocumentAnnotator {
     return a;
   }
 
-  private static String describe(final RouterAppleClient.Reply reply, final String field) {
+  private static String describe(
+      final RouterAppleClient.Reply reply, final @Nullable String field) {
     if (field != null) return "ok";
     return switch (reply.outcome()) {
       case REFUSED -> "refused";
@@ -200,7 +203,7 @@ public class DocumentAnnotator {
 
   private RouterAppleClient.Reply ask(final String prompt) {
     pace();
-    return client.reply(prompt);
+    return Objects.requireNonNull(client, "an enabled annotator has a client").reply(prompt);
   }
 
   /** Waits until at least the minimum interval has passed since the previous call started. */
@@ -233,7 +236,7 @@ public class DocumentAnnotator {
    * @param raw the model's answer
    * @return the sentence, or {@code null} when nothing is left
    */
-  static String cleanSummary(final String raw) {
+  static @Nullable String cleanSummary(final String raw) {
     String s = WHITESPACE.matcher(raw.replace("**", "")).replaceAll(" ").strip();
     s = stripQuotes(stripEchoedHeadlines(SUMMARY_LABEL.matcher(s).replaceFirst("")));
     if (s.length() > MAX_SUMMARY_CHARS) s = s.substring(0, MAX_SUMMARY_CHARS).strip();
@@ -247,7 +250,7 @@ public class DocumentAnnotator {
    * @param raw the model's answer
    * @return the keywords, or {@code null} when none are left
    */
-  static String cleanKeywords(final String raw) {
+  static @Nullable String cleanKeywords(final String raw) {
     final String s = KEYWORDS_LABEL.matcher(raw.replace("**", "").strip()).replaceFirst("");
     final Map<String, String> terms = new LinkedHashMap<>();
     for (String part : s.split("[,;\\n]")) {

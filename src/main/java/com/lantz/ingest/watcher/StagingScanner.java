@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,7 +79,7 @@ public class StagingScanner {
   private volatile Path stagingDir;
 
   private volatile Instant sweepWatermark = Instant.now();
-  private ScheduledExecutorService sweeper;
+  private @Nullable ScheduledExecutorService sweeper;
 
   /**
    * Set by {@link #stop}: walks end at the next file. A flag, not an interrupt, which could fail
@@ -415,7 +416,8 @@ public class StagingScanner {
    * @return number of eligible files handed to the ingester
    * @throws IOException if the walk itself fails
    */
-  private int ingestTree(Path root, String trigger, Instant changedSince) throws IOException {
+  private int ingestTree(Path root, String trigger, @Nullable Instant changedSince)
+      throws IOException {
     AtomicInteger count = new AtomicInteger(0);
     Files.walkFileTree(
         root,

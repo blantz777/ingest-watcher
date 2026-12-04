@@ -34,6 +34,7 @@ import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 import org.jsoup.select.NodeVisitor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -252,7 +253,7 @@ public class DocumentParser {
    *
    * @return the combined content, or null if nothing matches
    */
-  private static Element allParts(Document doc, String selector) {
+  private static @Nullable Element allParts(Document doc, String selector) {
     Elements parts = doc.select(selector);
     if (parts.size() <= 1) return parts.first();
     Element wrapper = new Element("div");

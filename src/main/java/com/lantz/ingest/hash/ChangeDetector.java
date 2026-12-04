@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +52,7 @@ public class ChangeDetector {
    * @param failedAttempts how many ingests of exactly this content have failed (see {@link
    *     #recordFailure}); 0 if none, or if the content is unchanged
    */
-  public record Check(boolean changed, String hash, int failedAttempts) {
+  public record Check(boolean changed, @Nullable String hash, int failedAttempts) {
 
     /**
      * A check with no recorded failures.
@@ -59,7 +60,7 @@ public class ChangeDetector {
      * @param changed {@code true} if the file should be (re-)ingested
      * @param hash SHA-256 of the examined content, or {@code null} if hashing failed
      */
-    public Check(boolean changed, String hash) {
+    public Check(boolean changed, @Nullable String hash) {
       this(changed, hash, 0);
     }
   }
@@ -137,7 +138,7 @@ public class ChangeDetector {
    * @param file the staged file that was ingested
    * @param hash the hash returned by {@link #check} before ingestion began; ignored if {@code null}
    */
-  public void commit(Path file, String hash) {
+  public void commit(Path file, @Nullable String hash) {
     if (hash == null) return;
     deleteQuietly(failedFor(file));
     Path sidecar = sidecarFor(file);
@@ -196,7 +197,7 @@ public class ChangeDetector {
    * @return the staged file if {@code path} is a {@code .sha256} or {@code .failed} sidecar, else
    *     {@code null}
    */
-  public static Path stagedFileOf(Path path) {
+  public static @Nullable Path stagedFileOf(Path path) {
     String name = path.getFileName().toString();
     for (String suffix : new String[] {SIDECAR, FAILED}) {
       if (name.endsWith(suffix) && name.length() > suffix.length()) {

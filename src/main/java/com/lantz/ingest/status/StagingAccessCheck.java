@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,7 +45,7 @@ public class StagingAccessCheck {
   private final long timeoutSeconds;
   private final String javaPath;
   private volatile List<Result> results = List.of();
-  private volatile Instant checkedAt;
+  private volatile @Nullable Instant checkedAt;
   private final Object lock = new Object();
 
   /**

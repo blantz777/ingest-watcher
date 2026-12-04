@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.io.Reader;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -12,6 +13,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A reader that gives opening and reading another reader a total time budget, so a parse that hangs
@@ -31,7 +33,7 @@ final class TimeLimitedReader extends Reader {
   private final Duration budget;
   private final String name;
   private long usedNanos;
-  private Reader delegate;
+  private @Nullable Reader delegate;
   private boolean closed;
 
   private TimeLimitedReader(Duration budget, String name) {
@@ -79,7 +81,8 @@ final class TimeLimitedReader extends Reader {
 
   @Override
   public int read(char[] cbuf, int off, int len) throws IOException {
-    return timed(() -> delegate.read(cbuf, off, len));
+    final Reader target = Objects.requireNonNull(delegate, "set by open()");
+    return timed(() -> target.read(cbuf, off, len));
   }
 
   private <T> T timed(Callable<T> task) throws IOException {
@@ -97,7 +100,8 @@ final class TimeLimitedReader extends Reader {
       close();
       throw new IOException(name + ": parsing took longer than " + budget.toSeconds() + "s", e);
     } catch (ExecutionException e) {
-      throw new IOException(name + ": " + e.getCause().getMessage(), e);
+      throw new IOException(
+          name + ": " + Objects.requireNonNullElse(e.getCause(), e).getMessage(), e);
     } catch (InterruptedException e) {
       pending.cancel(true);
       Thread.currentThread().interrupt();

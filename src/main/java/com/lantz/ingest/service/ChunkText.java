@@ -1,6 +1,7 @@
 package com.lantz.ingest.service;
 
 import com.lantz.ingest.feed.FeedSplitter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The text a chunk is embedded as: its document's title on a line before the chunk
@@ -51,7 +52,7 @@ public final class ChunkText {
    * @param chunk the chunk's text
    * @return {@code title + "\n" + chunk}, or the chunk alone when the title is blank
    */
-  public static String embedded(String title, String chunk) {
+  public static String embedded(@Nullable String title, String chunk) {
     return title == null || title.isBlank() ? chunk : title + "\n" + chunk;
   }
 }

@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -152,7 +153,7 @@ public class IngestActivityTracker {
    *
    * @return the active file, or {@code null} if no ingest is in progress
    */
-  public ActiveFile getActive() {
+  public @Nullable ActiveFile getActive() {
     return active.values().stream().max(Comparator.comparing(ActiveFile::startedAt)).orElse(null);
   }
 
@@ -162,7 +163,7 @@ public class IngestActivityTracker {
    *
    * @return the active fetch, or {@code null} if no fetch is in progress
    */
-  public ActiveFetch getActiveFetch() {
+  public @Nullable ActiveFetch getActiveFetch() {
     return activeFetch.values().stream()
         .max(Comparator.comparing(ActiveFetch::startedAt))
         .orElse(null);
