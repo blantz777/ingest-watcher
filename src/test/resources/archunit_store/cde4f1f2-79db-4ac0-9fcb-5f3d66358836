@@ -1,0 +1,189 @@
+Cycle detected: feed -> \
+                service -> \
+                feed\
+  1. Dependencies of feed\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.nio.file.Path, java.time.Duration, java.time.Clock)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Field <com.lantz.ingest.feed.FeedSplitter.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.split(java.lang.String)> calls method <com.lantz.ingest.service.IngestionService.forget(java.nio.file.Path)> in (FeedSplitter.java:154)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.prune(java.nio.file.Path, java.time.Instant)> calls method <com.lantz.ingest.service.IngestionService.removeDeleted(java.nio.file.Path)> in (FeedSplitter.java:178)\
+  2. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.feed.FeedSplitter> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.feedSplitter> has type <com.lantz.ingest.feed.FeedSplitter> in (FetchService.java:0)\
+    - Method <com.lantz.ingest.service.ChunkText.title(java.lang.String, java.lang.String)> calls method <com.lantz.ingest.feed.FeedSplitter.isItemPath(java.lang.String)> in (ChunkText.java:31)\
+    - Method <com.lantz.ingest.service.FetchService.ingestFetched(java.lang.String, java.time.Instant)> calls method <com.lantz.ingest.feed.FeedSplitter.split(java.lang.String)> in (FetchService.java:262)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.feed.FeedSplitter.isItemPath(java.lang.String)> in (IngestionService.java:369)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.feed.FeedItem.readHeader(java.nio.file.Path)> in (IngestionService.java:371)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.feed.FeedItem$Header.published()> in (IngestionService.java:425)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.feed.FeedItem$Header.link()> in (IngestionService.java:426)
+Cycle detected: feed -> \
+                service -> \
+                parser -> \
+                feed\
+  1. Dependencies of feed\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.nio.file.Path, java.time.Duration, java.time.Clock)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Field <com.lantz.ingest.feed.FeedSplitter.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.split(java.lang.String)> calls method <com.lantz.ingest.service.IngestionService.forget(java.nio.file.Path)> in (FeedSplitter.java:154)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.prune(java.nio.file.Path, java.time.Instant)> calls method <com.lantz.ingest.service.IngestionService.removeDeleted(java.nio.file.Path)> in (FeedSplitter.java:178)\
+  2. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.lang.String, int)> has parameter of type <com.lantz.ingest.parser.DocumentParser> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.nio.file.Path, int)> has parameter of type <com.lantz.ingest.parser.DocumentParser> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, java.nio.file.Path)> has parameter of type <com.lantz.ingest.parser.DocumentParser> in (IngestionService.java:0)\
+    - Field <com.lantz.ingest.service.IngestionService.parser> has type <com.lantz.ingest.parser.DocumentParser> in (IngestionService.java:0)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.parser.DocumentParser.pageHeader(java.nio.file.Path)> in (IngestionService.java:371)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.parser.DocumentParser.streamingReader(java.nio.file.Path)> in (IngestionService.java:373)\
+  3. Dependencies of parser\
+    - Method <com.lantz.ingest.parser.DocumentParser.pageHeader(java.nio.file.Path)> has generic return type <java.util.Optional<com.lantz.ingest.feed.FeedItem$Header>> with type argument depending on <com.lantz.ingest.feed.FeedItem$Header> in (DocumentParser.java:0)\
+    - Method <com.lantz.ingest.parser.DocumentParser.pageHeader(java.nio.file.Path)> calls constructor <com.lantz.ingest.feed.FeedItem$Header.<init>(java.time.Instant, java.lang.String)> in (DocumentParser.java:184)
+Cycle detected: feed -> \
+                service -> \
+                status -> \
+                watcher -> \
+                feed\
+  1. Dependencies of feed\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.nio.file.Path, java.time.Duration, java.time.Clock)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Field <com.lantz.ingest.feed.FeedSplitter.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.split(java.lang.String)> calls method <com.lantz.ingest.service.IngestionService.forget(java.nio.file.Path)> in (FeedSplitter.java:154)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.prune(java.nio.file.Path, java.time.Instant)> calls method <com.lantz.ingest.service.IngestionService.removeDeleted(java.nio.file.Path)> in (FeedSplitter.java:178)\
+  2. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (FetchService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.lang.String, int)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.nio.file.Path, int)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, java.nio.file.Path)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.tracker> has type <com.lantz.ingest.status.IngestActivityTracker> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.IngestionService.tracker> has type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchStarted(java.lang.String)> in (FetchService.java:186)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchFinished(java.lang.String, java.time.Instant, java.lang.String)> in (FetchService.java:233)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchFinished(java.lang.String, java.time.Instant, java.lang.String)> in (FetchService.java:238)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.started(java.lang.String, java.lang.String, java.lang.String)> in (IngestionService.java:354)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:447)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:462)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:468)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:486)\
+  3. Dependencies of status\
+    - Constructor <com.lantz.ingest.status.IngestStatusController.<init>(java.lang.String, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.service.FetchService)> has parameter of type <com.lantz.ingest.watcher.StagingScanner> in (IngestStatusController.java:0)\
+    - Field <com.lantz.ingest.status.IngestStatusController.scanner> has type <com.lantz.ingest.watcher.StagingScanner> in (IngestStatusController.java:0)\
+    - Method <com.lantz.ingest.status.IngestStatusController.run(java.lang.String)> calls method <com.lantz.ingest.watcher.StagingScanner.runSource(java.lang.String)> in (IngestStatusController.java:197)\
+  4. Dependencies of watcher\
+    - Method <com.lantz.ingest.watcher.StagingScanner.isIngestible(java.nio.file.Path, long)> calls method <com.lantz.ingest.feed.FeedSplitter.isFeedFile(java.nio.file.Path, java.nio.file.Path)> in (StagingScanner.java:277)
+Cycle detected: feed -> \
+                service -> \
+                watcher -> \
+                feed\
+  1. Dependencies of feed\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Constructor <com.lantz.ingest.feed.FeedSplitter.<init>(com.lantz.ingest.service.IngestionService, java.nio.file.Path, java.time.Duration, java.time.Clock)> has parameter of type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Field <com.lantz.ingest.feed.FeedSplitter.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (FeedSplitter.java:0)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.split(java.lang.String)> calls method <com.lantz.ingest.service.IngestionService.forget(java.nio.file.Path)> in (FeedSplitter.java:154)\
+    - Method <com.lantz.ingest.feed.FeedSplitter.prune(java.nio.file.Path, java.time.Instant)> calls method <com.lantz.ingest.service.IngestionService.removeDeleted(java.nio.file.Path)> in (FeedSplitter.java:178)\
+  2. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.watcher.StagingScanner> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.scanner> has type <com.lantz.ingest.watcher.StagingScanner> in (FetchService.java:0)\
+    - Method <com.lantz.ingest.service.FetchService.ingestFetched(java.lang.String, java.time.Instant)> calls method <com.lantz.ingest.watcher.StagingScanner.ingestRecentlyModified(java.lang.String, java.time.Instant)> in (FetchService.java:263)\
+  3. Dependencies of watcher\
+    - Method <com.lantz.ingest.watcher.StagingScanner.isIngestible(java.nio.file.Path, long)> calls method <com.lantz.ingest.feed.FeedSplitter.isFeedFile(java.nio.file.Path, java.nio.file.Path)> in (StagingScanner.java:277)
+Cycle detected: service -> \
+                status -> \
+                service\
+  1. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (FetchService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.lang.String, int)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.nio.file.Path, int)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, java.nio.file.Path)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.tracker> has type <com.lantz.ingest.status.IngestActivityTracker> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.IngestionService.tracker> has type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchStarted(java.lang.String)> in (FetchService.java:186)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchFinished(java.lang.String, java.time.Instant, java.lang.String)> in (FetchService.java:233)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchFinished(java.lang.String, java.time.Instant, java.lang.String)> in (FetchService.java:238)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.started(java.lang.String, java.lang.String, java.lang.String)> in (IngestionService.java:354)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:447)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:462)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:468)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:486)\
+  2. Dependencies of status\
+    - Constructor <com.lantz.ingest.status.IngestStatusController.<init>(java.lang.String, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.service.FetchService)> has parameter of type <com.lantz.ingest.service.FetchService> in (IngestStatusController.java:0)\
+    - Field <com.lantz.ingest.status.IngestStatusController.fetchService> has type <com.lantz.ingest.service.FetchService> in (IngestStatusController.java:0)\
+    - Method <com.lantz.ingest.status.IngestStatusController.fetchScripts()> calls method <com.lantz.ingest.service.FetchService.availableSources()> in (IngestStatusController.java:161)\
+    - Method <com.lantz.ingest.status.IngestStatusController.fetch(java.lang.String)> calls method <com.lantz.ingest.service.FetchService.scriptExists(java.lang.String)> in (IngestStatusController.java:175)\
+    - Method <com.lantz.ingest.status.IngestStatusController.fetch(java.lang.String)> calls method <com.lantz.ingest.service.FetchService.fetchAsync(java.lang.String)> in (IngestStatusController.java:179)
+Cycle detected: service -> \
+                status -> \
+                watcher -> \
+                service\
+  1. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (FetchService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.lang.String, int)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, com.lantz.ingest.afm.DocumentAnnotator, java.nio.file.Path, int)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Constructor <com.lantz.ingest.service.IngestionService.<init>(com.lantz.ingest.parser.DocumentParser, com.lantz.ingest.hash.ChangeDetector, com.lantz.ingest.status.IngestActivityTracker, io.micrometer.core.instrument.MeterRegistry, dev.langchain4j.model.embedding.EmbeddingModel, com.lantz.ingest.store.ChunkStore, java.nio.file.Path)> has parameter of type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.tracker> has type <com.lantz.ingest.status.IngestActivityTracker> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.IngestionService.tracker> has type <com.lantz.ingest.status.IngestActivityTracker> in (IngestionService.java:0)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchStarted(java.lang.String)> in (FetchService.java:186)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchFinished(java.lang.String, java.time.Instant, java.lang.String)> in (FetchService.java:233)\
+    - Method <com.lantz.ingest.service.FetchService.fetch(java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.fetchFinished(java.lang.String, java.time.Instant, java.lang.String)> in (FetchService.java:238)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.started(java.lang.String, java.lang.String, java.lang.String)> in (IngestionService.java:354)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:447)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:462)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:468)\
+    - Method <com.lantz.ingest.service.IngestionService.ingestLocked(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestActivityTracker.finished(java.lang.String, java.lang.String, java.lang.String, java.time.Instant, java.lang.String, int)> in (IngestionService.java:486)\
+  2. Dependencies of status\
+    - Constructor <com.lantz.ingest.status.IngestStatusController.<init>(java.lang.String, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.service.FetchService)> has parameter of type <com.lantz.ingest.watcher.StagingScanner> in (IngestStatusController.java:0)\
+    - Field <com.lantz.ingest.status.IngestStatusController.scanner> has type <com.lantz.ingest.watcher.StagingScanner> in (IngestStatusController.java:0)\
+    - Method <com.lantz.ingest.status.IngestStatusController.run(java.lang.String)> calls method <com.lantz.ingest.watcher.StagingScanner.runSource(java.lang.String)> in (IngestStatusController.java:197)\
+  3. Dependencies of watcher\
+    - Constructor <com.lantz.ingest.watcher.StagingReconciler.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.store.ChunkStore, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (StagingReconciler.java:0)\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (StagingScanner.java:0)\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (StagingScanner.java:0)\
+    - Field <com.lantz.ingest.watcher.StagingReconciler.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (StagingReconciler.java:0)\
+    - Field <com.lantz.ingest.watcher.StagingScanner.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (StagingScanner.java:0)\
+    - Method <com.lantz.ingest.watcher.StagingReconciler$1.visitFile(java.nio.file.Path, java.nio.file.attribute.BasicFileAttributes)> calls method <com.lantz.ingest.service.IngestionService.removeDeleted(java.nio.file.Path)> in (StagingReconciler.java:153)\
+    - Method <com.lantz.ingest.watcher.StagingReconciler$1.visitFile(java.nio.file.Path, java.nio.file.attribute.BasicFileAttributes)> calls method <com.lantz.ingest.service.IngestionService.ingest(java.nio.file.Path, java.lang.String)> in (StagingReconciler.java:155)\
+    - Method <com.lantz.ingest.watcher.StagingScanner.ingestAndRecord(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.service.IngestionService.ingest(java.nio.file.Path, java.lang.String)> in (StagingScanner.java:402)
+Cycle detected: service -> \
+                watcher -> \
+                service\
+  1. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.watcher.StagingScanner> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.scanner> has type <com.lantz.ingest.watcher.StagingScanner> in (FetchService.java:0)\
+    - Method <com.lantz.ingest.service.FetchService.ingestFetched(java.lang.String, java.time.Instant)> calls method <com.lantz.ingest.watcher.StagingScanner.ingestRecentlyModified(java.lang.String, java.time.Instant)> in (FetchService.java:263)\
+  2. Dependencies of watcher\
+    - Constructor <com.lantz.ingest.watcher.StagingReconciler.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.store.ChunkStore, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (StagingReconciler.java:0)\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (StagingScanner.java:0)\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.service.IngestionService> in (StagingScanner.java:0)\
+    - Field <com.lantz.ingest.watcher.StagingReconciler.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (StagingReconciler.java:0)\
+    - Field <com.lantz.ingest.watcher.StagingScanner.ingestionService> has type <com.lantz.ingest.service.IngestionService> in (StagingScanner.java:0)\
+    - Method <com.lantz.ingest.watcher.StagingReconciler$1.visitFile(java.nio.file.Path, java.nio.file.attribute.BasicFileAttributes)> calls method <com.lantz.ingest.service.IngestionService.removeDeleted(java.nio.file.Path)> in (StagingReconciler.java:153)\
+    - Method <com.lantz.ingest.watcher.StagingReconciler$1.visitFile(java.nio.file.Path, java.nio.file.attribute.BasicFileAttributes)> calls method <com.lantz.ingest.service.IngestionService.ingest(java.nio.file.Path, java.lang.String)> in (StagingReconciler.java:155)\
+    - Method <com.lantz.ingest.watcher.StagingScanner.ingestAndRecord(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.service.IngestionService.ingest(java.nio.file.Path, java.lang.String)> in (StagingScanner.java:402)
+Cycle detected: service -> \
+                watcher -> \
+                status -> \
+                service\
+  1. Dependencies of service\
+    - Constructor <com.lantz.ingest.service.FetchService.<init>(java.lang.String, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.feed.FeedSplitter, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.watcher.StagingScanner> in (FetchService.java:0)\
+    - Field <com.lantz.ingest.service.FetchService.scanner> has type <com.lantz.ingest.watcher.StagingScanner> in (FetchService.java:0)\
+    - Method <com.lantz.ingest.service.FetchService.ingestFetched(java.lang.String, java.time.Instant)> calls method <com.lantz.ingest.watcher.StagingScanner.ingestRecentlyModified(java.lang.String, java.time.Instant)> in (FetchService.java:263)\
+  2. Dependencies of watcher\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long)> has parameter of type <com.lantz.ingest.status.IngestStatusService> in (StagingScanner.java:0)\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.status.IngestStatusService> in (StagingScanner.java:0)\
+    - Field <com.lantz.ingest.watcher.StagingScanner.statusService> has type <com.lantz.ingest.status.IngestStatusService> in (StagingScanner.java:0)\
+    - Method <com.lantz.ingest.watcher.StagingScanner.ingestAndRecord(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestStatusService.recordRun(java.lang.String)> in (StagingScanner.java:403)\
+  3. Dependencies of status\
+    - Constructor <com.lantz.ingest.status.IngestStatusController.<init>(java.lang.String, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.service.FetchService)> has parameter of type <com.lantz.ingest.service.FetchService> in (IngestStatusController.java:0)\
+    - Field <com.lantz.ingest.status.IngestStatusController.fetchService> has type <com.lantz.ingest.service.FetchService> in (IngestStatusController.java:0)\
+    - Method <com.lantz.ingest.status.IngestStatusController.fetchScripts()> calls method <com.lantz.ingest.service.FetchService.availableSources()> in (IngestStatusController.java:161)\
+    - Method <com.lantz.ingest.status.IngestStatusController.fetch(java.lang.String)> calls method <com.lantz.ingest.service.FetchService.scriptExists(java.lang.String)> in (IngestStatusController.java:175)\
+    - Method <com.lantz.ingest.status.IngestStatusController.fetch(java.lang.String)> calls method <com.lantz.ingest.service.FetchService.fetchAsync(java.lang.String)> in (IngestStatusController.java:179)
+Cycle detected: status -> \
+                watcher -> \
+                status\
+  1. Dependencies of status\
+    - Constructor <com.lantz.ingest.status.IngestStatusController.<init>(java.lang.String, com.lantz.ingest.watcher.StagingScanner, com.lantz.ingest.status.IngestActivityTracker, com.lantz.ingest.service.FetchService)> has parameter of type <com.lantz.ingest.watcher.StagingScanner> in (IngestStatusController.java:0)\
+    - Field <com.lantz.ingest.status.IngestStatusController.scanner> has type <com.lantz.ingest.watcher.StagingScanner> in (IngestStatusController.java:0)\
+    - Method <com.lantz.ingest.status.IngestStatusController.run(java.lang.String)> calls method <com.lantz.ingest.watcher.StagingScanner.runSource(java.lang.String)> in (IngestStatusController.java:197)\
+  2. Dependencies of watcher\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long)> has parameter of type <com.lantz.ingest.status.IngestStatusService> in (StagingScanner.java:0)\
+    - Constructor <com.lantz.ingest.watcher.StagingScanner.<init>(com.lantz.ingest.service.IngestionService, com.lantz.ingest.status.IngestStatusService, java.lang.String, java.lang.String, long, long)> has parameter of type <com.lantz.ingest.status.IngestStatusService> in (StagingScanner.java:0)\
+    - Field <com.lantz.ingest.watcher.StagingScanner.statusService> has type <com.lantz.ingest.status.IngestStatusService> in (StagingScanner.java:0)\
+    - Method <com.lantz.ingest.watcher.StagingScanner.ingestAndRecord(java.nio.file.Path, java.lang.String)> calls method <com.lantz.ingest.status.IngestStatusService.recordRun(java.lang.String)> in (StagingScanner.java:403)
