@@ -23,7 +23,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'
-    implementation 'dev.langchain4j:langchain4j'
     implementation 'com.lantz:rag-common:1.0.1-SNAPSHOT'    // shared Qdrant contract with Ai-router (brings the embedding model)
     implementation 'dev.langchain4j:langchain4j-qdrant'
     implementation 'org.apache.tika:tika-core:3.3.3'
