@@ -96,8 +96,10 @@ public class AnnotationBackfill {
               t.setDaemon(true);
               return t;
             });
-    scheduler.scheduleWithFixedDelay(
-        this::runSafely, intervalMinutes, intervalMinutes, TimeUnit.MINUTES);
+    // Periodic and fire-and-forget: runSafely catches its own failures.
+    var _ =
+        scheduler.scheduleWithFixedDelay(
+            this::runSafely, intervalMinutes, intervalMinutes, TimeUnit.MINUTES);
   }
 
   /** Stops the passes. */

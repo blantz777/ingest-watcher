@@ -16,6 +16,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -184,8 +185,10 @@ public class StagingScanner {
                 t.setDaemon(true);
                 return t;
               });
-      sweeper.scheduleWithFixedDelay(
-          this::sweepSafely, sweepIntervalMinutes, sweepIntervalMinutes, TimeUnit.MINUTES);
+      // Periodic and fire-and-forget: sweepSafely catches its own failures.
+      var _ =
+          sweeper.scheduleWithFixedDelay(
+              this::sweepSafely, sweepIntervalMinutes, sweepIntervalMinutes, TimeUnit.MINUTES);
     }
     log.info(
         "StagingScanner: scanning {} in the background, sweep every {} min",
@@ -268,7 +271,7 @@ public class StagingScanner {
   }
 
   private boolean isIngestible(Path path, long size) {
-    String name = path.getFileName().toString().toLowerCase();
+    String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
     if (SKIP_FILENAMES.contains(name)) return false;
     // A source's feed file: its items are ingested as documents of their own (FeedSplitter).
     if (FeedSplitter.isFeedFile(path, stagingDir)) return false;

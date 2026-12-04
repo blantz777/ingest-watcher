@@ -101,7 +101,10 @@ public class StagingReconciler {
               t.setDaemon(true);
               return t;
             });
-    scheduler.scheduleWithFixedDelay(this::reconcileSafely, 0, intervalMinutes, TimeUnit.MINUTES);
+    // Periodic and fire-and-forget: reconcileSafely catches its own failures.
+    var _ =
+        scheduler.scheduleWithFixedDelay(
+            this::reconcileSafely, 0, intervalMinutes, TimeUnit.MINUTES);
   }
 
   /** Stops the scheduled passes. */
