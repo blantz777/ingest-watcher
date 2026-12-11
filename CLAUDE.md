@@ -103,7 +103,7 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.afm.backfill-interval-minutes` / `ingest.afm.backfill-batch` | `30` / `100` | How often documents that missed their fields in an outage are asked again, and how many per pass; `0` turns the passes off |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
 | `qdrant.collection` | `documents_v3` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection, unless the old one is listed in `ingest.carried-over-collections` |
-| `ingest.carried-over-collections` | `documents_v2` | Collections whose points were copied (re-embedded) into `qdrant.collection`: their sidecars still mean "ingested" (see "What is embedded") |
+| `ingest.carried-over-collections` | (none) | Collections whose points were copied (re-embedded) into `qdrant.collection`: their sidecars still mean "ingested" (see "What is embedded"). Was `documents_v2` until the sidecars were retagged on 2026-12-11 |
 
 ## How files get ingested
 
@@ -215,7 +215,9 @@ The title comes only from what a point's payload holds, so a collection can be r
 its points without re-parsing or new summaries: `CollectionReembedLiveTest` (test sources, a tool
 that runs only with `REEMBED_FROM`/`REEMBED_TO` set) copies one collection into another with new
 vectors, keeping ids and payloads, and can run again to catch up. `documents_v3` was filled that
-way from `documents_v2` on 2026-11-28, which is why `ingest.carried-over-collections` lists it.
+way from `documents_v2` on 2026-11-28, with `ingest.carried-over-collections=documents_v2` so the
+staging tree wasn't ingested again. On 2026-12-11 the sidecars were retagged on mini3 (`sed` over
+`*.sha256`: `documents_v2 ` to `documents_v3 ` at the start) and the setting was removed.
 
 ### Staging dir on another drive (symlink)
 
