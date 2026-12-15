@@ -159,6 +159,12 @@ None of the paths above sees a file disappear, so `StagingReconciler` walks the 
   a new count, and a successful ingest deletes the `.failed` sidecar. List the poison files with
   `find ~/ingest/staging -name '*.failed'`.
 
+A document's text is read a block at a time (1,000,000 characters, filled across as many reads as
+it takes) and each block goes to the 2048/256 splitter. Until ingest-watcher#8 each single read
+was split instead, and Tika hands text over about 1,024 characters at a time, so every chunk of a
+non-HTML file (`.md`, `.txt`, RSS items) was a 1,280-character cut: one read plus the 256 carried
+over. Files ingested before that fix keep those chunks until they change or are ingested again.
+
 A file is treated as too short (under 500 characters: chunks deleted, sidecar committed, no
 retry) only once the whole text has been read, so a slow parse that delivers its first few
 characters in a separate read isn't mistaken for a short file.

@@ -122,6 +122,33 @@ class IngestionServiceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void aFileTikaDeliversInSmallReadsIsChunkedAsOneText() throws Exception {
+    // Tika's reader hands a .md file over about 1,024 characters at a time; the chunks must be
+    // the splitter's cuts of the whole text, not of each read (ingest-watcher#8).
+    StringBuilder text = new StringBuilder();
+    for (int i = 0; i < 200; i++) {
+      text.append("Sentence number ").append(i).append(" tells of a voyage past the outer moons. ");
+    }
+    Path f = source.resolve("Voyage.md");
+    Files.writeString(f, text);
+
+    service.ingest(f, "manual");
+
+    org.mockito.ArgumentCaptor<List<TextSegment>> stored =
+        org.mockito.ArgumentCaptor.forClass(List.class);
+    verify(store).upsert(anyList(), anyList(), stored.capture());
+    List<String> expected =
+        com.lantz.rag.RagModels.documentSplitter()
+            .split(dev.langchain4j.data.document.Document.from(text.toString().strip()))
+            .stream()
+            .map(TextSegment::text)
+            .toList();
+    assertThat(expected).hasSizeGreaterThan(3);
+    assertThat(stored.getValue().stream().map(TextSegment::text).toList()).isEqualTo(expected);
+  }
+
+  @Test
   void concurrentIngestsOfTheSameFileWriteItToTheStoreOnlyOnce() throws Exception {
     Path f = prose("feed.xml.txt");
     // Slow the store so every thread is certain to overlap with the first ingest.
@@ -489,9 +516,11 @@ class IngestionServiceTest {
       @Override
       public int read(char[] buf, int off, int len) {
         if (next == pieces.length) return -1;
-        String piece = pieces[next++];
-        piece.getChars(0, piece.length(), buf, off);
-        return piece.length();
+        int n = Math.min(len, pieces[next].length());
+        pieces[next].getChars(0, n, buf, off);
+        pieces[next] = pieces[next].substring(n);
+        if (pieces[next].isEmpty()) next++;
+        return n;
       }
 
       @Override
@@ -517,6 +546,8 @@ class IngestionServiceTest {
     DocumentParser parser = mock(DocumentParser.class);
     when(parser.streamingReader(f)).thenReturn(piecewise(threeDistinctPieces()));
     IngestionService svc = serviceWith(parser, new ChangeDetector(), dir);
+    // Three blocks of 700 characters, each written on its own.
+    svc.setBlockSize(700);
     org.mockito.ArgumentCaptor<List<String>> ids = org.mockito.ArgumentCaptor.forClass(List.class);
     // The first batch is written, the second fails.
     doAnswer(inv -> null)
@@ -543,6 +574,8 @@ class IngestionServiceTest {
     DocumentParser parser = mock(DocumentParser.class);
     when(parser.streamingReader(f)).thenReturn(piecewise(threeDistinctPieces()));
     IngestionService svc = serviceWith(parser, new ChangeDetector(), dir);
+    // Three blocks of 700 characters, each written on its own.
+    svc.setBlockSize(700);
     org.mockito.ArgumentCaptor<List<String>> ids = org.mockito.ArgumentCaptor.forClass(List.class);
 
     svc.ingest(f, "watcher");

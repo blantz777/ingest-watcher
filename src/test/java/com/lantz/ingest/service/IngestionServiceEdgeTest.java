@@ -79,7 +79,7 @@ class IngestionServiceEdgeTest {
     return service(new ChangeDetector(), DocumentAnnotator.disabled(), dir, 3);
   }
 
-  /** A reader that hands out one string per read call. */
+  /** A reader that hands out one string per read call, or as much of it as there is room for. */
   private static Reader reads(String... parts) {
     Deque<String> queue = new ArrayDeque<>(List.of(parts));
     return new Reader() {
@@ -87,8 +87,10 @@ class IngestionServiceEdgeTest {
       public int read(char[] cbuf, int off, int len) {
         if (queue.isEmpty()) return -1;
         String s = queue.poll();
-        s.getChars(0, s.length(), cbuf, off);
-        return s.length();
+        int n = Math.min(len, s.length());
+        s.getChars(0, n, cbuf, off);
+        if (n < s.length()) queue.addFirst(s.substring(n));
+        return n;
       }
 
       @Override
@@ -116,8 +118,10 @@ class IngestionServiceEdgeTest {
   @Test
   void theFileIsActiveWhileItIsEmbeddedAndChunksAreNumberedFromZero() throws Exception {
     Path f = file("a.txt", "a".repeat(600), "b".repeat(600));
+    IngestionService service = service();
+    service.setBlockSize(600);
 
-    service().ingest(f, "manual");
+    service.ingest(f, "manual");
 
     assertThat(activeWhileEmbedding.get()).isNotNull();
     assertThat(activeWhileEmbedding.get().path()).isEqualTo(f.toString());
@@ -131,12 +135,14 @@ class IngestionServiceEdgeTest {
 
   @Test
   @SuppressWarnings("unchecked")
-  void aReadWhoseChunksAreAllRepeatsWritesNothingMore() throws Exception {
-    // The second chunk (the overlap plus this read) is exactly the first one again.
+  void aBlockWhoseChunksAreAllRepeatsWritesNothingMore() throws Exception {
+    // The second chunk (the overlap plus the second block) is exactly the first one again.
     Path f = file("r.txt", "x".repeat(768), "x".repeat(512));
+    IngestionService service = service();
+    service.setBlockSize(768);
 
     try (LogCapture logs = LogCapture.of(IngestionService.class)) {
-      service().ingest(f, "manual");
+      service.ingest(f, "manual");
       assertThat(logs.messages(Level.INFO))
           .contains(
               "IngestionService: ingested 1 of 2 segments from npr/r.txt (1 repeated in the file)");
@@ -154,7 +160,10 @@ class IngestionServiceEdgeTest {
     when(annotator.annotate(anyString(), anyString())).thenReturn(Annotation.NONE);
     Path f = file("t.txt", "a".repeat(600), "b".repeat(600));
 
-    service(new ChangeDetector(), annotator, dir, 3).ingest(f, "manual");
+    IngestionService service = service(new ChangeDetector(), annotator, dir, 3);
+    service.setBlockSize(600);
+
+    service.ingest(f, "manual");
 
     verify(annotator, times(1)).annotate(eq("npr"), anyString());
   }

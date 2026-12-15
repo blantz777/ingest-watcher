@@ -74,6 +74,7 @@ public class IngestionService {
   private final DocumentAnnotator annotator;
   private AnnotationBackfill backfill;
   private final int maxAttempts;
+  private int blockSize = BLOCK_SIZE;
 
   private final Counter filesIngested;
   private final Counter filesSkipped;
@@ -105,6 +106,16 @@ public class IngestionService {
   @Autowired(required = false)
   void setBackfill(AnnotationBackfill backfill) {
     this.backfill = backfill;
+  }
+
+  /**
+   * Sets the block size: the most text split, embedded and written at a time. Used by tests, which
+   * make a small text span several blocks; it must be at least the shortest text ingested (500).
+   *
+   * @param blockSize characters per block
+   */
+  void setBlockSize(int blockSize) {
+    this.blockSize = blockSize;
   }
 
   @Autowired
@@ -240,7 +251,30 @@ public class IngestionService {
     }
   }
 
-  private static final int CHUNK_SIZE = 1_000_000;
+  /**
+   * Most characters of a document's text split, embedded and written at a time; a longer text is
+   * handled a block after a block, each starting with the end of the one before.
+   */
+  private static final int BLOCK_SIZE = 1_000_000;
+
+  /**
+   * Reads until {@code buf} is full or the text ends. One {@code read} returns whatever the parser
+   * has ready (Tika: about 1,024 characters), and splitting each of those cut every chunk there,
+   * whatever the splitter's size (ingest-watcher#8).
+   *
+   * @return the characters read; less than {@code buf.length} only at the end of the text, and -1
+   *     when there was nothing left
+   */
+  private static int readBlock(char[] buf, Reader reader) throws IOException {
+    int filled = 0;
+    while (filled < buf.length) {
+      int read = reader.read(buf, filled, buf.length - filled);
+      if (read == -1) break;
+      filled += read;
+    }
+    return filled == 0 ? -1 : filled;
+  }
+
   private static final int MIN_TEXT_LENGTH = 500;
   private static final int LOCK_STRIPES = 64;
   private static final int DEFAULT_MAX_ATTEMPTS = 3;
@@ -377,18 +411,15 @@ public class IngestionService {
     try (Reader reader = parser.streamingReader(file)) {
       // The new version is written beside the previous one (ids include the content hash); the
       // previous one is deleted once this version is complete, below.
-      char[] buf = new char[CHUNK_SIZE];
+      char[] buf = new char[blockSize];
       String leftover = "";
       int read;
-      while ((read = reader.read(buf)) != -1) {
+      while ((read = readBlock(buf, reader)) != -1) {
         String chunk = leftover + new String(buf, 0, read);
         totalChars += read;
-        if (totalChars < minLength) {
-          // Too little to tell a short file from a slow parse that has only delivered its start:
-          // keep reading, and decide at the end of the text.
-          leftover = chunk;
-          continue;
-        }
+        // A block is only short where the text ends, so this is the whole text and it is too
+        // short: decided below.
+        if (totalChars < minLength) break;
         leftover = chunk.substring(Math.max(0, chunk.length() - RagContract.CHUNK_OVERLAP));
 
         List<String> ids = new ArrayList<>();
