@@ -96,7 +96,7 @@ See `src/main/resources/application.properties`. Key settings:
 | `ingest.status-dir` | `~/ingest/status` |
 | `fetch.script-dir` | `~/ingest/scripts/feeds` |
 | `qdrant.host` | `10.0.0.254` (gRPC port 6334) |
-| `qdrant.collection` | `documents_v2` |
+| `qdrant.collection` | `documents_v3` |
 
 ## Exploring the codebase
 

@@ -5,7 +5,7 @@ Mac Mini. Watches staging directories
 for new files, parses them with Apache Tika, embeds with AllMiniLM-L6-v2 (each chunk after its
 document's title, see "What is embedded"), and upserts into Qdrant. Also exposes a dashboard UI and on-demand fetch triggers.
 
-Uses LangChain4j BOM `1.24.0` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
+Uses LangChain4j BOM `1.24.1` (`langchain4j-embeddings-all-minilm-l6-v2` + `langchain4j-qdrant`
 only — no chat model, no MCP). Keep this in step with Ai-router's LangChain4j version: both write
 to the Qdrant collection Ai-router reads via the same `AllMiniLmL6V2EmbeddingModel`, and a version
 drift between the two embedding models is a real (if unlikely) risk of producing vectors that are no
@@ -20,7 +20,7 @@ push to rag-common's master; credentials in `~/.gradle/gradle.properties`).
 
 Pins in `build.gradle`: Logback forced to 1.6.6 (Boot 4.2.0's version); DJL (`ai.djl:api`,
 tokenizers) forced to 0.28.0 because later releases dropped the osx-x86_64 native tokenizers mini3
-needs (LangChain4j 1.24.0's embeddings ask for 0.40.0; 0.28.0 still embeds fine).
+needs (LangChain4j's embeddings ask for a much later one, 0.40.0; 0.28.0 still embeds fine).
 
 Boot 4 notes: `spring-boot-starter-webmvc`; Spring MVC serves only Maps, records and Strings, so it
 uses Boot 4's default Jackson 3 while our code (`RouterAppleClient`) stays on Jackson 2 — no
@@ -450,7 +450,7 @@ tidied (no `**`, "Summary:" labels or quotes) and written to every chunk of that
 doesn't reliably honor `max_tokens` with guided generation (spock#2).
 
 - **Cost:** ~1.1 s a question, so ~2.3 s a document, on the ingest thread. Hence per document, not
-  per chunk, and the big wiki sources excluded. A backfill of `documents_v2` (971K chunks) per chunk
+  per chunk, and the big wiki sources excluded. A backfill of the whole collection (971K chunks at the time) per chunk
   would take weeks; only documents that missed their fields in an outage are backfilled (below).
 - **Failure:** any failure leaves that field out; ingest never fails or waits on it. A refusal
   (the router answers `finish_reason: content_filter` when Apple's safety guardrails trip,
