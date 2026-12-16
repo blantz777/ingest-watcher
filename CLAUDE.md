@@ -103,7 +103,7 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.afm.backfill-interval-minutes` / `ingest.afm.backfill-batch` | `30` / `100` | How often documents that missed their fields in an outage are asked again, and how many per pass; `0` turns the passes off |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
 | `qdrant.collection` | `documents_v4` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection, unless the old one is listed in `ingest.carried-over-collections` |
-| `ingest.carried-over-collections` | `documents_v3` | Collections whose documents are all in `qdrant.collection` too (copied and re-embedded, or chunked again from the staging tree): their sidecars still mean "ingested" (see "What is embedded" and "documents_v4"). `documents_v3` since 2026-12-16, until mini3's sidecars are retagged |
+| `ingest.carried-over-collections` | (none) | Collections whose documents are all in `qdrant.collection` too (copied and re-embedded, or chunked again from the staging tree): their sidecars still mean "ingested" (see "What is embedded" and "documents_v4"). Was `documents_v3` for an hour on 2026-12-16, until mini3's sidecars were retagged |
 
 ## How files get ingested
 
@@ -235,8 +235,11 @@ from the old collection by path instead of asking Apple's model again, and write
 the copy only, so a second run after another rsync does just what changed. 576,641 files, 0
 errors, about 2 h 20 min; 760,072 chunks against 993,895 (the wikis' chunks are now up to 2,048
 characters, Arrowverse's HTML is unchanged). ingest-watcher writes `documents_v4` since
-2026-12-16, with `ingest.carried-over-collections=documents_v3`. The router reads through the
-alias `documents`, which is moved separately (`cluster-build/ops/qdrant/alias.py`).
+2026-12-16, and the alias `documents` the router reads was moved to it the same day
+(`cluster-build/ops/qdrant/alias.py`; the golden questions scored the same on both, MRR 0.70
+against 0.69). The setting `ingest.carried-over-collections=documents_v3` bridged the switch;
+then mini3's sidecars were retagged (`perl -pi` over `*.sha256` and `*.failed`: `documents_v3 `
+to `documents_v4 ` at the start) and it was removed. `documents_v3` is kept for rollback.
 
 ### Staging dir on another drive (symlink)
 
