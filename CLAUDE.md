@@ -102,8 +102,8 @@ ssh brian@10.0.1.248 'chmod +x ~/ingest/scripts/*.sh ~/ingest/scripts/feeds/*.sh
 | `ingest.afm.min-interval-ms` / `ingest.afm.timeout-seconds` | `500` / `30` | Least time between two calls' starts; longest wait for one answer |
 | `ingest.afm.backfill-interval-minutes` / `ingest.afm.backfill-batch` | `30` / `100` | How often documents that missed their fields in an outage are asked again, and how many per pass; `0` turns the passes off |
 | `qdrant.host` | `10.0.0.254` | Qdrant gRPC host on the NAS (`qdrant.port=6334`). Hard-coded here: ingest-watcher does not import `cluster.properties` (keep it equal to `cluster.qdrant.host`) |
-| `qdrant.collection` | `documents_v3` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection, unless the old one is listed in `ingest.carried-over-collections` |
-| `ingest.carried-over-collections` | (none) | Collections whose points were copied (re-embedded) into `qdrant.collection`: their sidecars still mean "ingested" (see "What is embedded"). Was `documents_v2` until the sidecars were retagged on 2026-12-11 |
+| `qdrant.collection` | `documents_v4` | Target Qdrant collection (384-dim cosine). Created on startup if missing (see "Document identity"). Changing it re-ingests the whole staging tree, because sidecars record the collection, unless the old one is listed in `ingest.carried-over-collections` |
+| `ingest.carried-over-collections` | `documents_v3` | Collections whose documents are all in `qdrant.collection` too (copied and re-embedded, or chunked again from the staging tree): their sidecars still mean "ingested" (see "What is embedded" and "documents_v4"). `documents_v3` since 2026-12-16, until mini3's sidecars are retagged |
 
 ## How files get ingested
 
@@ -163,7 +163,7 @@ A document's text is read a block at a time (1,000,000 characters, filled across
 it takes) and each block goes to the 2048/256 splitter. Until ingest-watcher#8 each single read
 was split instead, and Tika hands text over about 1,024 characters at a time, so every chunk of a
 non-HTML file (`.md`, `.txt`, RSS items) was a 1,280-character cut: one read plus the 256 carried
-over. Files ingested before that fix keep those chunks until they change or are ingested again.
+over. `documents_v4` has every file chunked again (below).
 
 A file is treated as too short (under 500 characters: chunks deleted, sidecar committed, no
 retry) only once the whole text has been read, so a slow parse that delivers its first few
@@ -224,6 +224,19 @@ vectors, keeping ids and payloads, and can run again to catch up. `documents_v3`
 way from `documents_v2` on 2026-11-28, with `ingest.carried-over-collections=documents_v2` so the
 staging tree wasn't ingested again. On 2026-12-11 the sidecars were retagged on mini3 (`sed` over
 `*.sha256`: `documents_v2 ` to `documents_v3 ` at the start) and the setting was removed.
+
+### documents_v4: every file chunked again (ingest-watcher#8)
+
+`documents_v3` kept the 1,280-character cuts of every non-HTML file ingested before the fix.
+`StagingRechunkLiveTest` (test sources, a tool that runs only with `RECHUNK_STAGING` set) filled
+`documents_v4` on defiant from an rsync copy of mini3's staging tree, 2026-12-15: it runs the real
+`IngestionService` and `StagingScanner` over the copy, takes each document's summary and keywords
+from the old collection by path instead of asking Apple's model again, and writes its sidecars in
+the copy only, so a second run after another rsync does just what changed. 576,641 files, 0
+errors, about 2 h 20 min; 760,072 chunks against 993,895 (the wikis' chunks are now up to 2,048
+characters, Arrowverse's HTML is unchanged). ingest-watcher writes `documents_v4` since
+2026-12-16, with `ingest.carried-over-collections=documents_v3`. The router reads through the
+alias `documents`, which is moved separately (`cluster-build/ops/qdrant/alias.py`).
 
 ### Staging dir on another drive (symlink)
 
