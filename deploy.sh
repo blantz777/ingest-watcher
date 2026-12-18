@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 # Checks and builds ingest-watcher (through ../cluster-build, so rag-common comes from source),
 # then cluster-build/ops/activate.sh copies the jar to mini3 (keeping the previous releases in
 # ~/ingest/releases there), restarts the service and smoke-tests it (a failure rolls back).

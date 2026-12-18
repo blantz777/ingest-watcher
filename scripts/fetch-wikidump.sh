@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 # Usage: fetch-wikidump.sh <source> <dump-url>
 # Keeps a Fandom wiki's staging dir in step with its "Current pages" database dump
 # (https://<wiki>.fandom.com/wiki/Special:Statistics), replacing the old HTTrack crawl.

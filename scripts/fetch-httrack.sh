@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 # Usage: fetch-httrack.sh <source-name> <httrack args...>
 # Runs httrack, then writes a timestamp to ~/ingest/status/<source>.last_run -- but only if the
 # mirror actually completed.

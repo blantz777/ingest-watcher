@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 """Convert a Fandom/MediaWiki XML dump into one Markdown file per article for ingest-watcher.
 
 Replaces the HTTrack wiki mirrors (Fandom started answering the crawler with 403s, and the

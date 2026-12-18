@@ -110,3 +110,7 @@ npx https://github.com/Egonex-AI/Understand-Anything/releases/latest/download/un
 
 This starts a local dashboard server and prints a one-time tokenized URL to open in your
 browser (the token is generated fresh per run, so there's no fixed link to bookmark here).
+
+## Licence
+
+This project is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See [LICENSE](LICENSE).

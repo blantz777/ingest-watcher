@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 # Restarts ingest-watcher on mini3 (login agent com.lantz.ingest-watcher there) and waits until
 # it answers. Uses ssh; launchd's ThrottleInterval (30 s) can delay the relaunch.
 set -euo pipefail

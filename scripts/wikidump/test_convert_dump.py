@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 """Tests for convert_dump.py — run: python -m unittest test_convert_dump (in this directory)."""
 
 import tempfile

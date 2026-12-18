@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 # Usage: fetch-rss.sh <feed-url> <output-dir>
 # Saves the raw RSS/Atom XML as feed.xml. After the fetch, ingest-watcher's FeedSplitter writes each
 # item as its own document (items/<id>.md) and prunes old ones; feed.xml itself isn't ingested.
