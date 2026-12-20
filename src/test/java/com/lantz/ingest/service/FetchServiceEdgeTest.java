@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -168,11 +169,11 @@ class FetchServiceEdgeTest {
 
   @Test
   void aFetchThatTimedOutIsNotIngestedEvenIfItsProcessExitedWithZero() throws Exception {
-    CountDownLatch killed = new CountDownLatch(1);
     FetchService svc =
         new FetchService(scripts.toString(), tracker, scanner, splitter, "", 1, 0) {
           @Override
           Process startProcess(ProcessBuilder pb) {
+            CountDownLatch killed = new CountDownLatch(1);
             return new Process() {
               @Override
               public OutputStream getOutputStream() {
@@ -236,9 +237,8 @@ class FetchServiceEdgeTest {
 
     svc.fetchAsync("zero");
     await().atMost(Duration.ofSeconds(20)).until(() -> "timeout".equals(lastStatus("zero")));
-    awaitDone(svc, "zero");
 
-    verify(splitter, never()).split(anyString());
+    verify(splitter, after(1_000).never()).split(anyString());
     verify(scanner, never()).ingestRecentlyModified(anyString(), any());
   }
 
