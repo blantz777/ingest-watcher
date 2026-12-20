@@ -15,11 +15,16 @@
  */
 package com.lantz.ingest.status;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import ch.qos.logback.classic.Level;
 import com.lantz.ingest.LogCapture;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -90,5 +95,24 @@ class StagingAccessCheckEdgeTest {
           .startsWith("StagingAccessCheck: " + missing + " failed");
       assertThat(logs.messages()).contains("StagingAccessCheck: " + ok + " is writable");
     }
+  }
+
+  @Test
+  void anUnreadableOutputIsReportedAsNotWritable() throws Exception {
+    Method output = StagingAccessCheck.class.getDeclaredMethod("output", InputStream.class);
+    output.setAccessible(true);
+    InputStream broken =
+        new InputStream() {
+          @Override
+          public int read() throws IOException {
+            throw new IOException("closed");
+          }
+        };
+
+    assertThat(output.invoke(null, broken)).isEqualTo("not writable");
+    assertThat(output.invoke(null, new ByteArrayInputStream(" no space left \n".getBytes(UTF_8))))
+        .isEqualTo("no space left");
+    assertThat(output.invoke(null, new ByteArrayInputStream(new byte[0])))
+        .isEqualTo("not writable");
   }
 }

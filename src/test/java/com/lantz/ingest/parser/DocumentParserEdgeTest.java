@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -94,5 +95,102 @@ class DocumentParserEdgeTest {
 
     assertThat(start(page)).doesNotStartWith("Title Here").contains("Body text.");
     assertThat(DocumentParser.pageHeader(page)).isEmpty();
+  }
+
+  private static String page(String head, String body) {
+    return "<html><head><title>T</title>" + head + "</head><body>" + body + "</body></html>";
+  }
+
+  private static final String DATED =
+      "<meta property=\"article:published_time\" content=\"2026-11-02\">";
+
+  @Test
+  void aFileThatIsNotHtmlHasNoPageHeaderEvenIfItHoldsADatedPage() throws IOException {
+    Path text = Files.writeString(dir.resolve("p.txt"), page(DATED, "x"));
+    Path htm = Files.writeString(dir.resolve("p.htm"), page(DATED, "x"));
+
+    assertThat(DocumentParser.pageHeader(text)).isEmpty();
+    assertThat(DocumentParser.pageHeader(htm)).isPresent();
+  }
+
+  @Test
+  void theLinkIsTheCanonicalOneOrOgUrlAndOnlyAWebAddress() throws IOException {
+    Path https =
+        Files.writeString(
+            dir.resolve("a.html"),
+            page(DATED + "<link rel=\"canonical\" href=\"https://example.com/c\">", "x"));
+    Path http =
+        Files.writeString(
+            dir.resolve("b.html"),
+            page(DATED + "<link rel=\"canonical\" href=\"http://example.com/c\">", "x"));
+    Path ogOnly =
+        Files.writeString(
+            dir.resolve("c.html"),
+            page(DATED + "<meta property=\"og:url\" content=\" https://example.com/og \">", "x"));
+    Path relative =
+        Files.writeString(
+            dir.resolve("d.html"),
+            page(
+                DATED
+                    + "<link rel=\"canonical\" href=\"/relative\">"
+                    + "<meta property=\"og:url\" content=\"http://example.com/og\">",
+                "x"));
+    Path onlyRelative =
+        Files.writeString(
+            dir.resolve("e.html"),
+            page(DATED + "<link rel=\"canonical\" href=\"ftp://example.com/c\">", "x"));
+
+    assertThat(DocumentParser.pageHeader(https).orElseThrow().link())
+        .isEqualTo("https://example.com/c");
+    assertThat(DocumentParser.pageHeader(http).orElseThrow().link())
+        .isEqualTo("http://example.com/c");
+    assertThat(DocumentParser.pageHeader(ogOnly).orElseThrow().link())
+        .isEqualTo("https://example.com/og");
+    assertThat(DocumentParser.pageHeader(relative).orElseThrow().link())
+        .isEqualTo("http://example.com/og");
+    assertThat(DocumentParser.pageHeader(onlyRelative).orElseThrow().link()).isEmpty();
+  }
+
+  @Test
+  void ofSeveralArticlesOnlyTheFirstIsTheContent() throws IOException {
+    Path two =
+        Files.writeString(
+            dir.resolve("two.html"),
+            page(
+                "",
+                "<p>Outside.</p><article><p>First.</p></article><article><p>Second.</p></article>"));
+
+    assertThat(DocumentParser.htmlToText(two)).isEqualTo("T\n\nFirst.");
+  }
+
+  @Test
+  void everyArticleDataPartIsContentAndASingleOneIsKeptAsItIs() throws IOException {
+    Path many =
+        Files.writeString(
+            dir.resolve("many.html"),
+            page(
+                "",
+                "<p>Outside.</p><div class=\"article__data\"><p>One.</p></div>"
+                    + "<div class=\"article__data\"><p>Two.</p></div>"));
+    // A lone part is the content itself, so site chrome inside it is removed but the part is not.
+    Path chrome =
+        Files.writeString(
+            dir.resolve("chrome.html"),
+            page("", "<p>Outside.</p><div class=\"article__data navbox\"><p>Kept.</p></div>"));
+
+    assertThat(DocumentParser.htmlToText(many)).isEqualTo("T\n\nOne.\n\nTwo.");
+    assertThat(DocumentParser.htmlToText(chrome)).isEqualTo("T\n\nKept.");
+  }
+
+  @Test
+  void theNameOfAFileHelpsTikaPickItsParser() throws Exception {
+    Path xml = Files.writeString(dir.resolve("data.xml"), "<root><item>hello world</item></root>");
+
+    StringWriter text = new StringWriter();
+    try (Reader reader = new DocumentParser().streamingReader(xml)) {
+      reader.transferTo(text);
+    }
+
+    assertThat(text.toString()).contains("hello world").doesNotContain("<item>");
   }
 }

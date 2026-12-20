@@ -87,4 +87,29 @@ class TimeLimitedReaderEdgeTest {
 
     assertThat(worker.get().join(Duration.ofSeconds(5))).isTrue();
   }
+
+  @Test
+  void aFailedOpenLeavesNothingToCloseAndSoNothingFailsOnItsWorker() throws Exception {
+    AtomicReference<Thread> worker = new AtomicReference<>();
+    AtomicReference<Throwable> uncaught = new AtomicReference<>();
+    Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((t, e) -> uncaught.set(e));
+    try {
+      assertThatThrownBy(
+              () ->
+                  TimeLimitedReader.open(
+                      () -> {
+                        worker.set(Thread.currentThread());
+                        throw new IOException("no such file");
+                      },
+                      Duration.ofSeconds(30),
+                      "f"))
+          .isInstanceOf(IOException.class);
+
+      assertThat(worker.get().join(Duration.ofSeconds(5))).isTrue();
+    } finally {
+      Thread.setDefaultUncaughtExceptionHandler(before);
+    }
+    assertThat(uncaught.get()).isNull();
+  }
 }

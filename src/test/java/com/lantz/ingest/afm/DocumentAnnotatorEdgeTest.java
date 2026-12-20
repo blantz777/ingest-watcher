@@ -16,6 +16,7 @@
 package com.lantz.ingest.afm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import com.lantz.ingest.LogCapture;
 import com.lantz.ingest.afm.DocumentAnnotator.Annotation;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -120,5 +122,14 @@ class DocumentAnnotatorEdgeTest {
   void aKeywordOfExactlyTheLongestLengthIsKept() {
     String sixty = "k".repeat(DocumentAnnotator.MAX_KEYWORD_CHARS);
     assertThat(DocumentAnnotator.cleanKeywords(sixty + ", " + sixty + "x")).isEqualTo(sixty);
+  }
+
+  @Test
+  void theFirstCallIsNeverHeldBackByTheMinimumInterval() {
+    answers(reply(RouterAppleClient.Outcome.UNAVAILABLE, null), reply(null, null));
+    // 31 years between calls: only a first call that waited for it would still be sleeping.
+    DocumentAnnotator annotator = annotator(1_000_000_000_000L);
+
+    assertTimeoutPreemptively(Duration.ofSeconds(5), () -> annotator.annotate("npr", "one"));
   }
 }

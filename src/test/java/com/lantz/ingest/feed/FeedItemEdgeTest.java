@@ -72,4 +72,13 @@ class FeedItemEdgeTest {
     assertThat(FeedItem.readHeader(inside)).isPresent();
     assertThat(FeedItem.readHeader(beyond)).isEmpty();
   }
+
+  @Test
+  void withNeitherAGuidNorALinkTheTitleIsTheId() {
+    FeedItem a = FeedItem.from("npr", entry("First story", null), SEEN);
+    FeedItem again = FeedItem.from("npr", entry("First story", null), SEEN);
+    FeedItem b = FeedItem.from("npr", entry("Second story", null), SEEN);
+
+    assertThat(a.id()).isEqualTo(again.id()).isNotEqualTo(b.id());
+  }
 }

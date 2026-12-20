@@ -293,4 +293,17 @@ class IngestionServiceEdgeTest {
 
     assertThat(again).isTrue();
   }
+
+  @Test
+  void aSymlinkedFileUnderASymlinkedRootIsKnownByTheFileItPointsTo() throws Exception {
+    Path real = Files.createDirectories(dir.resolve("real/bbc"));
+    Files.writeString(real.resolve("real.txt"), "x");
+    Path link = Files.createSymbolicLink(dir.resolve("link"), dir.resolve("real"));
+    Files.createSymbolicLink(link.resolve("bbc/alias.txt"), real.resolve("real.txt"));
+    IngestionService svc = service(new ChangeDetector(), DocumentAnnotator.disabled(), link, 3);
+
+    assertThat(svc.forget(link.resolve("bbc/alias.txt"))).isTrue();
+
+    verify(store).deleteByPath("bbc/real.txt");
+  }
 }

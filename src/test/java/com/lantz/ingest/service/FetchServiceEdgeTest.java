@@ -28,11 +28,15 @@ import com.lantz.ingest.feed.FeedSplitter;
 import com.lantz.ingest.status.IngestActivityTracker;
 import com.lantz.ingest.watcher.StagingScanner;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -160,5 +164,96 @@ class FetchServiceEdgeTest {
       Thread t = lane.submit(Thread::currentThread).get(5, TimeUnit.SECONDS);
       assertThat(t.isDaemon()).as(field).isTrue();
     }
+  }
+
+  @Test
+  void aFetchThatTimedOutIsNotIngestedEvenIfItsProcessExitedWithZero() throws Exception {
+    CountDownLatch killed = new CountDownLatch(1);
+    FetchService svc =
+        new FetchService(scripts.toString(), tracker, scanner, splitter, "", 1, 0) {
+          @Override
+          Process startProcess(ProcessBuilder pb) {
+            return new Process() {
+              @Override
+              public OutputStream getOutputStream() {
+                return OutputStream.nullOutputStream();
+              }
+
+              @Override
+              public InputStream getInputStream() {
+                return new InputStream() {
+                  @Override
+                  public int read() {
+                    awaitKilled();
+                    return -1;
+                  }
+                };
+              }
+
+              @Override
+              public InputStream getErrorStream() {
+                return InputStream.nullInputStream();
+              }
+
+              @Override
+              public int waitFor() {
+                awaitKilled();
+                return 0;
+              }
+
+              @Override
+              public int exitValue() {
+                return 0;
+              }
+
+              @Override
+              public Stream<ProcessHandle> descendants() {
+                return Stream.empty();
+              }
+
+              @Override
+              public Process destroyForcibly() {
+                killed.countDown();
+                return this;
+              }
+
+              @Override
+              public void destroy() {
+                killed.countDown();
+              }
+
+              private void awaitKilled() {
+                try {
+                  killed.await();
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+              }
+            };
+          }
+        };
+    script("zero", "true");
+
+    svc.fetchAsync("zero");
+    await().atMost(Duration.ofSeconds(20)).until(() -> "timeout".equals(lastStatus("zero")));
+    awaitDone(svc, "zero");
+
+    verify(splitter, never()).split(anyString());
+    verify(scanner, never()).ingestRecentlyModified(anyString(), any());
+  }
+
+  @Test
+  void aTimeoutKillsTheProcessesTheScriptLeftRunning() throws Exception {
+    Path pidFile = scripts.resolve("child.pid");
+    FetchService svc = service("", 1, 0);
+    script("spawner", "sleep 30 &\necho $! > \"" + pidFile + "\"\nwait");
+
+    svc.fetchAsync("spawner");
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> "timeout".equals(lastStatus("spawner")));
+    long pid = Long.parseLong(Files.readString(pidFile).strip());
+    await()
+        .atMost(Duration.ofSeconds(5))
+        .until(() -> ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false) == false);
   }
 }

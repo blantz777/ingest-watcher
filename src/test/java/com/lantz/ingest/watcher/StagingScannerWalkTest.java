@@ -253,4 +253,27 @@ class StagingScannerWalkTest {
     newWatcher(staging, "", 0).stop();
     assertThat(ReflectionTestUtils.getField(watcher, "sweeper")).isNull();
   }
+
+  @Test
+  void aSourceNameThatIsOnlyWhitespaceIsRejected() {
+    newWatcher(staging, "", 0);
+
+    for (String blank : new String[] {" ", "\t", " \n "}) {
+      assertThatThrownBy(() -> watcher.runSource(blank))
+          .as(blank)
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  void anEmptyEntryInTheExcludedListDoesNotExcludeTheWholeTree() throws Exception {
+    Path root = tmp.toRealPath().resolve("staging");
+    write(root.resolve("npr"), "a.txt");
+    write(root.resolve("skipped"), "b.txt");
+
+    newWatcher(root, ",skipped", 0).start();
+
+    assertThat(watcher.startupComplete().get(30, TimeUnit.SECONDS)).isEqualTo(1);
+    verify(ingestion).ingest(argThat(named("a.txt")), eq("startup"));
+  }
 }

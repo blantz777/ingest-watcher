@@ -34,6 +34,7 @@ import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
 import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
+import io.qdrant.client.QdrantGrpcClient;
 import io.qdrant.client.grpc.Collections.CollectionConfig;
 import io.qdrant.client.grpc.Collections.CollectionInfo;
 import io.qdrant.client.grpc.Collections.CollectionOperationResponse;
@@ -55,6 +56,7 @@ import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class ChunkStoreTest {
 
@@ -358,5 +360,19 @@ class ChunkStoreTest {
 
     store.setFields("x", java.util.Map.of());
     verify(client).setPayloadAsync(eq("docs"), any(), any(Filter.class), any(), isNull(), isNull());
+  }
+
+  private static Object credentialsOf(ChunkStore chunkStore) {
+    QdrantClient built = (QdrantClient) ReflectionTestUtils.getField(chunkStore, "client");
+    QdrantGrpcClient grpc = (QdrantGrpcClient) ReflectionTestUtils.getField(built, "grpcClient");
+    return grpc.collections().getCallOptions().getCredentials();
+  }
+
+  @Test
+  void anApiKeyIsSentOnlyWhenOneIsConfigured() {
+    assertThat(credentialsOf(new ChunkStore("localhost", 6334, "docs", "secret"))).isNotNull();
+    assertThat(credentialsOf(new ChunkStore("localhost", 6334, "docs", ""))).isNull();
+    assertThat(credentialsOf(new ChunkStore("localhost", 6334, "docs", "  "))).isNull();
+    assertThat(credentialsOf(new ChunkStore("localhost", 6334, "docs", null))).isNull();
   }
 }

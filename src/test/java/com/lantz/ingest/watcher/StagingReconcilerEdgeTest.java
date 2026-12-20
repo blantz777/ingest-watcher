@@ -17,6 +17,8 @@ package com.lantz.ingest.watcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -92,5 +94,26 @@ class StagingReconcilerEdgeTest {
       assertThat(logs.messages(Level.INFO))
           .containsExactly("StagingReconciler: removed 0 deleted files, rechecked 1 failed ones");
     }
+  }
+
+  @Test
+  void aDeletedFileWithTwoSidecarsIsRemovedOnce() throws Exception {
+    Path root = tmp.toRealPath();
+    Path npr = Files.createDirectories(root.resolve("npr"));
+    when(store.storedSources()).thenReturn(Set.of("npr"));
+    Path gone = npr.resolve("gone.txt");
+    Files.writeString(npr.resolve("gone.txt.sha256"), "c h");
+    Files.writeString(npr.resolve("gone.txt.failed"), "c h 1");
+    when(ingestion.removeDeleted(gone))
+        .thenAnswer(
+            inv -> {
+              Files.delete(npr.resolve("gone.txt.sha256"));
+              Files.delete(npr.resolve("gone.txt.failed"));
+              return true;
+            });
+
+    assertThat(reconciler(root, 60).reconcile()).isEqualTo(new StagingReconciler.Result(1, 0, 0));
+
+    verify(ingestion, times(1)).removeDeleted(gone);
   }
 }
