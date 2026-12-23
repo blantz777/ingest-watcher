@@ -12,7 +12,7 @@ drift between the two embedding models is a real (if unlikely) risk of producing
 longer comparable in the shared collection.
 
 The Qdrant contract itself (payload keys, 384-dim cosine collection settings, the embedding model
-and the 2048/256 splitter) comes from `~/git/ai/rag-common` (`com.lantz:rag-common:1.0.1-SNAPSHOT`), which
+and the 2048/256 splitter) comes from `~/git/ai/rag-common` (`net.blantz:rag-common:1.0.1-SNAPSHOT`), which
 Ai-router reads with too; change it there so writer and reader cannot drift. Inside the composite
 build (`~/git/ai/cluster-build`) rag-common is substituted from source; a standalone build here
 resolves the snapshot from the `ai` org's Maven registry on Forgejo (CI publishes it after a passing
@@ -484,7 +484,7 @@ doesn't reliably honor `max_tokens` with guided generation (spock#2).
 ## Source layout
 
 ```
-src/main/java/com/lantz/ingest/
+src/main/java/net/blantz/ingest/
 ├── IngestWatcherApplication.java
 ├── feed/
 │   ├── FeedItem.java                One RSS/Atom item as <source>/items/<id>.md; reads its header

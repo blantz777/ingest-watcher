@@ -4,7 +4,7 @@ plugins {
     id 'lantz.app-conventions'    // Java 27, Spotless, PMD, JaCoCo 95% gate (../build-logic)
 }
 
-group = 'com.lantz'
+group = 'net.blantz'
 version = '0.0.1-SNAPSHOT'
 
 repositories {
@@ -23,7 +23,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'
-    implementation 'com.lantz:rag-common:1.0.1-SNAPSHOT'    // shared Qdrant contract with Ai-router (brings the embedding model)
+    implementation 'net.blantz:rag-common:1.0.1-SNAPSHOT'    // shared Qdrant contract with Ai-router (brings the embedding model)
     implementation 'dev.langchain4j:langchain4j-qdrant'
     implementation 'org.apache.tika:tika-core:3.3.3'
     implementation 'org.apache.tika:tika-parsers-standard-package:3.3.3'

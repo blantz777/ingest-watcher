@@ -119,7 +119,7 @@ path, just a different `summarize.ollama.url` — see §6.
 matching `@AiService`-style interface is a natural fit:
 
 ```java
-package com.lantz.ingest.summarize;
+package net.blantz.ingest.summarize;
 
 interface Summarizer {
     String summarize(String documentText);
