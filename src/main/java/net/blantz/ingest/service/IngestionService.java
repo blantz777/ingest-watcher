@@ -471,7 +471,8 @@ public class IngestionService {
                           .put(RagContract.DOC_HASH, check.hash() == null ? "" : check.hash())
                           .put(RagContract.TEXT_HASH, hashes.get(k))
                           .put(RagContract.CHUNK_INDEX, indexes.get(k))
-                          .put(RagContract.INGESTED_AT, now));
+                          .put(RagContract.INGESTED_AT, now)
+                          .put(RagContract.MODEL, RagContract.EMBEDDING_MODEL));
           if (item != null) {
             metadata.put(RagContract.PUBLISHED_AT, item.published().toString());
             if (!item.link().isEmpty()) metadata.put(RagContract.LINK, item.link());

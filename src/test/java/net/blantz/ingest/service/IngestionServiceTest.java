@@ -744,6 +744,9 @@ class IngestionServiceTest {
 
     verify(store, org.mockito.Mockito.atLeastOnce()).upsert(anyList(), anyList(), segs.capture());
     assertThat(segs.getValue().get(0).metadata().getString("doc_hash")).isEmpty();
+    // Every chunk names the model its vector was made with (rag-common#3).
+    assertThat(segs.getValue().get(0).metadata().getString("embedding_model"))
+        .isEqualTo("all-MiniLM-L6-v2");
     verify(detector).commit(f, null);
   }
 
