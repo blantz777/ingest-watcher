@@ -241,6 +241,8 @@ against 0.69). The setting `ingest.carried-over-collections=documents_v3` bridge
 then mini3's sidecars were retagged (`perl -pi` over `*.sha256` and `*.failed`: `documents_v3 `
 to `documents_v4 ` at the start) and it was removed. `documents_v3` is kept for rollback.
 
+<!-- docdrift: ignore documents_v3 -->
+
 ### Staging dir on another drive (symlink)
 
 `~/ingest/staging` may be a symlink (currently → `/Volumes/Shuttle/ingest/staging`). The app resolves
