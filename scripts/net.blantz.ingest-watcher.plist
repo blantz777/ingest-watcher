@@ -4,7 +4,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.lantz.ingest-watcher</string>
+    <string>net.blantz.ingest-watcher</string>
 
     <key>ProgramArguments</key>
     <array>

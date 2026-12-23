@@ -441,7 +441,7 @@ Separate collections: `docs-dev`, `docs-scifi`, `docs-news`, `docs-mac`. More co
 3. Install rclone if using cloud remotes: `curl https://rclone.org/install.sh | sudo bash`
 4. Copy fetch scripts to `~/ingest/scripts/` and `chmod +x`
 5. Run initial fetches manually to validate output before scheduling
-6. Build and deploy the Ingestion Watcher: `./deploy.sh` (builds through `~/git/ai/cluster-build`, copies JAR + `run.sh` to mini3, restarts the `com.lantz.ingest-watcher` launchd agent)
+6. Build and deploy the Ingestion Watcher: `./deploy.sh` (builds through `~/git/ai/cluster-build`, copies JAR + `run.sh` to mini3, restarts the `net.blantz.ingest-watcher` launchd agent)
 7. Set up crontab entries
 8. Monitor Qdrant collection size via dashboard at `http://10.0.0.254:6333/dashboard`
 9. Verify RAG responses via `rag` model: "Tell me about Spring Boot auto-configuration"

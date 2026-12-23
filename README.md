@@ -26,8 +26,8 @@ cd ~/git/ai/cluster-build
 
 ## Deploy
 
-The service runs on mini3 as the launchd login agent `com.lantz.ingest-watcher`
-(`scripts/com.lantz.ingest-watcher.plist`). From defiant:
+The service runs on mini3 as the launchd login agent `net.blantz.ingest-watcher`
+(`scripts/net.blantz.ingest-watcher.plist`). From defiant:
 
 ```bash
 ./deploy.sh      # check + build via cluster-build, copy jar and run.sh to mini3, restart
@@ -84,7 +84,7 @@ Reinstall: `crontab ~/ingest/scripts/crontab.txt`
 | `scripts/crontab.txt` | Full cron schedule (US Eastern local times) |
 | `scripts/fetch-wikidump.sh` | Downloads a Fandom XML dump and converts it to Markdown (`scripts/wikidump/`) |
 | `scripts/run.sh` | Launch script for the server (run by the launchd agent) |
-| `scripts/com.lantz.ingest-watcher.plist` | launchd login agent definition |
+| `scripts/net.blantz.ingest-watcher.plist` | launchd login agent definition |
 
 ## Configuration
 

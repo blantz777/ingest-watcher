@@ -36,11 +36,11 @@ cd ~/git/ai/cluster-build
 ./gradlew :ingest-watcher:bootJar
 ```
 
-The service runs on mini3 as the launchd **login agent** `com.lantz.ingest-watcher`
-(`scripts/com.lantz.ingest-watcher.plist`, which runs `~/ingest/scripts/run.sh`; `KeepAlive`
+The service runs on mini3 as the launchd **login agent** `net.blantz.ingest-watcher`
+(`scripts/net.blantz.ingest-watcher.plist`, which runs `~/ingest/scripts/run.sh`; `KeepAlive`
 relaunches it). `./deploy.sh` (run on defiant) checks and builds through cluster-build, copies the
 jar and `scripts/run.sh` to `mini3:~/ingest/`, then calls `./restart.sh`, which does
-`ssh mini3 launchctl kickstart -k gui/<uid>/com.lantz.ingest-watcher` and waits for
+`ssh mini3 launchctl kickstart -k gui/<uid>/net.blantz.ingest-watcher` and waits for
 `/ingest/status`. Claude does not run either — deploying and restarting is left to the user.
 
 Mutation testing (`./gradlew pitest`, never part of `check`): 2026-12-03, 96.7% (856 mutants,

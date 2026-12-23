@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Brian Lantz
 
-# Restarts ingest-watcher on mini3 (login agent com.lantz.ingest-watcher there) and waits until
+# Restarts ingest-watcher on mini3 (login agent net.blantz.ingest-watcher there) and waits until
 # it answers. Uses ssh; launchd's ThrottleInterval (30 s) can delay the relaunch.
 set -euo pipefail
 HEALTH_URL=http://10.0.1.248:8081/ingest/status
 ACCESS_URL=http://10.0.1.248:8081/ingest/access
-ssh mini3 'launchctl kickstart -k "gui/$(id -u)/com.lantz.ingest-watcher"'
-echo "com.lantz.ingest-watcher: kickstarted on mini3"
+ssh mini3 'launchctl kickstart -k "gui/$(id -u)/net.blantz.ingest-watcher"'
+echo "net.blantz.ingest-watcher: kickstarted on mini3"
 # A planned restart, for the "Service restarting" alert (git-agent#25; cluster-build
 # ops/restart-service.sh records the other services' the same way), on defiant's textfile folder.
 python3 "$(cd "$(dirname "$0")" && pwd)/../cluster-build/ops/monitoring/textfile_event.py" restart service=ingest-watcher ok || true

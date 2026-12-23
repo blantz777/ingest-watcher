@@ -1,5 +1,5 @@
 pluginManagement {
-    includeBuild '../build-logic'    // lantz.app-conventions
+    includeBuild '../build-logic'    // net.blantz.app-conventions
     repositories { gradlePluginPortal() }
 }
 rootProject.name = 'ingest-watcher'
