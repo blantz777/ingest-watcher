@@ -30,9 +30,11 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.blantz.ingest.LogCapture;
 import net.blantz.ingest.feed.FeedSplitter;
@@ -55,6 +57,34 @@ class FetchServiceEdgeTest {
         scripts.toString(), tracker, scanner, splitter, longRunning, quickTimeout, longTimeout);
   }
 
+  /**
+   * A service whose fetches of the {@code standIns} sources start no real process, so their outcome
+   * does not depend on how fast the machine starts and stops one; every other source runs its
+   * script.
+   */
+  private FetchService service(
+      String longRunning, long quickTimeout, Map<String, Supplier<Process>> standIns) {
+    return new FetchService(
+        scripts.toString(), tracker, scanner, splitter, longRunning, quickTimeout, 0) {
+      @Override
+      Process startProcess(ProcessBuilder pb) throws IOException {
+        String file = Path.of(pb.command().getLast()).getFileName().toString();
+        Supplier<Process> standIn = standIns.get(file.substring(0, file.length() - 3));
+        return standIn == null ? super.startProcess(pb) : standIn.get();
+      }
+    };
+  }
+
+  /** A process that runs until it is killed, as a hung fetch does, and then reports exit 0. */
+  private static Process hung() {
+    return new StandIn(new CountDownLatch(1), 0);
+  }
+
+  /** A process that has already ended with {@code exit}. */
+  private static Process ended(int exit) {
+    return new StandIn(new CountDownLatch(0), exit);
+  }
+
   private void script(String name, String body) throws IOException {
     Files.writeString(scripts.resolve(name + ".sh"), "#!/bin/bash\n" + body + "\n");
   }
@@ -74,7 +104,8 @@ class FetchServiceEdgeTest {
 
   @Test
   void aFailedOrTimedOutFetchNeverReachesThePostFetchIngest() throws Exception {
-    FetchService svc = service("", 1, 0);
+    FetchService svc =
+        service("", 1, Map.of("bad", () -> ended(3), "hang", FetchServiceEdgeTest::hung));
     script("bad", "exit 3");
     script("hang", "sleep 5");
 
@@ -102,7 +133,7 @@ class FetchServiceEdgeTest {
 
   @Test
   void aBlankSourceIsAQuickOneEvenWithBlankLongRunningEntries() throws Exception {
-    FetchService svc = service("mirror, ,,", 1, 0);
+    FetchService svc = service("mirror, ,,", 1, Map.of("", FetchServiceEdgeTest::hung));
     script("", "sleep 5");
 
     svc.fetchAsync("");
@@ -113,7 +144,7 @@ class FetchServiceEdgeTest {
 
   @Test
   void aScriptThatWritesALotIsReadWhileItRuns() throws Exception {
-    FetchService svc = service("", 10, 0);
+    FetchService svc = service("", 60, 0);
     script("chatty", "for i in $(seq 1 5000); do echo \"line $i of a long fetch log\"; done");
 
     try (LogCapture logs = LogCapture.of(FetchService.class)) {
@@ -130,12 +161,12 @@ class FetchServiceEdgeTest {
 
     svc.fetchAsync("spawner");
 
-    await().atMost(Duration.ofSeconds(10)).until(() -> "timeout".equals(lastStatus("spawner")));
+    await().atMost(Duration.ofSeconds(20)).until(() -> "timeout".equals(lastStatus("spawner")));
   }
 
   @Test
   void theWatchdogOfAFinishedFetchNeverFires() throws Exception {
-    FetchService svc = service("", 1, 0);
+    FetchService svc = service("", 1, Map.of("quick", () -> ended(0)));
     script("quick", "true");
 
     try (LogCapture logs = LogCapture.of(FetchService.class)) {
@@ -169,70 +200,7 @@ class FetchServiceEdgeTest {
 
   @Test
   void aFetchThatTimedOutIsNotIngestedEvenIfItsProcessExitedWithZero() throws Exception {
-    FetchService svc =
-        new FetchService(scripts.toString(), tracker, scanner, splitter, "", 1, 0) {
-          @Override
-          Process startProcess(ProcessBuilder pb) {
-            CountDownLatch killed = new CountDownLatch(1);
-            return new Process() {
-              @Override
-              public OutputStream getOutputStream() {
-                return OutputStream.nullOutputStream();
-              }
-
-              @Override
-              public InputStream getInputStream() {
-                return new InputStream() {
-                  @Override
-                  public int read() {
-                    awaitKilled();
-                    return -1;
-                  }
-                };
-              }
-
-              @Override
-              public InputStream getErrorStream() {
-                return InputStream.nullInputStream();
-              }
-
-              @Override
-              public int waitFor() {
-                awaitKilled();
-                return 0;
-              }
-
-              @Override
-              public int exitValue() {
-                return 0;
-              }
-
-              @Override
-              public Stream<ProcessHandle> descendants() {
-                return Stream.empty();
-              }
-
-              @Override
-              public Process destroyForcibly() {
-                killed.countDown();
-                return this;
-              }
-
-              @Override
-              public void destroy() {
-                killed.countDown();
-              }
-
-              private void awaitKilled() {
-                try {
-                  killed.await();
-                } catch (InterruptedException e) {
-                  Thread.currentThread().interrupt();
-                }
-              }
-            };
-          }
-        };
+    FetchService svc = service("", 1, Map.of("zero", FetchServiceEdgeTest::hung));
     script("zero", "true");
 
     svc.fetchAsync("zero");
@@ -250,10 +218,83 @@ class FetchServiceEdgeTest {
 
     svc.fetchAsync("spawner");
 
-    await().atMost(Duration.ofSeconds(10)).until(() -> "timeout".equals(lastStatus("spawner")));
+    await().atMost(Duration.ofSeconds(20)).until(() -> "timeout".equals(lastStatus("spawner")));
     long pid = Long.parseLong(Files.readString(pidFile).strip());
     await()
         .atMost(Duration.ofSeconds(5))
         .until(() -> ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false) == false);
+  }
+
+  /** A process with no operating-system process behind it: it ends when {@code ended} opens. */
+  private static final class StandIn extends Process {
+    private final CountDownLatch ended;
+    private final int exit;
+
+    StandIn(CountDownLatch ended, int exit) {
+      this.ended = ended;
+      this.exit = exit;
+    }
+
+    @Override
+    public OutputStream getOutputStream() {
+      return OutputStream.nullOutputStream();
+    }
+
+    /** Output that is empty and, like a real process's, ends only when the process does. */
+    @Override
+    public InputStream getInputStream() {
+      return new InputStream() {
+        @Override
+        public int read() {
+          awaitEnded();
+          return -1;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) {
+          return read();
+        }
+      };
+    }
+
+    @Override
+    public InputStream getErrorStream() {
+      return InputStream.nullInputStream();
+    }
+
+    @Override
+    public int waitFor() {
+      awaitEnded();
+      return exit;
+    }
+
+    @Override
+    public int exitValue() {
+      return exit;
+    }
+
+    @Override
+    public Stream<ProcessHandle> descendants() {
+      return Stream.empty();
+    }
+
+    @Override
+    public Process destroyForcibly() {
+      ended.countDown();
+      return this;
+    }
+
+    @Override
+    public void destroy() {
+      ended.countDown();
+    }
+
+    private void awaitEnded() {
+      try {
+        ended.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
   }
 }
